@@ -1,53 +1,73 @@
-import { createContext, useEffect, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { io } from "socket.io-client";
-import axios from "axios";
+import axiosInstance, { setAccessToken, getAccessToken, setTokenRefreshFailCallback } from "../src/lib/axiosInstance";
 
 const backendURL = import.meta.env.VITE_BACKEND_URL;
-axios.defaults.baseURL = backendURL;
 
 export const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-    const [token, setToken] = useState(localStorage.getItem("token") || null); //token is stored in local storage
-    const [authUser, setAuthUser] = useState(null);  //this user is the logged in user
-    const [onlineUsers, setOnlineUsers] = useState([]); //array of userIds who are online
+    const [authUser, setAuthUser] = useState(null);
+    const [onlineUsers, setOnlineUsers] = useState([]);
     const [socket, setSocket] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const socketRef = useRef(null);
+
+    //when token refresh fails => re-route
+    const handleTokenRefreshFail = () => {
+        // console.log("Token refresh failed - starting cleanup");
+        // console.log("Socket connected:", socket?.connected);
+        setAuthUser(null);
+        setAccessToken(null);
+        const s = socketRef.current;
+        if (s?.connected) {
+            try {
+                s.disconnect();
+            } catch (err) {
+                console.error("Error disconnecting socket:", err);
+            }
+        }
+        // if (socket && socket?.connected) socket.disconnect();
+        setSocket(null);
+        setOnlineUsers([]);
+        // console.log("Cleanup completed");
+    }
+
+    useEffect(() => {
+        setTokenRefreshFailCallback(handleTokenRefreshFail);
+        return () => {
+            setTokenRefreshFailCallback(null);
+        }
+    }, [handleTokenRefreshFail]);
 
     //check if user is authenticated and set user data and connect to socket
     const checkAuth = async () => {
         try {
-            // const token = localStorage.getItem("token");
-            // if (!token) {
-            //     console.log("No token found in localStorage");
-            //     return;
-            // }
-            // // Set authorization header before making the request
-            // axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
-
-            const { data } = await axios.get("/api/auth/get-profile");
+            const { data } = await axiosInstance.post("/api/auth/refresh-token");
             if (data?.success) {
-                setAuthUser(data.user);
-                connectSocket(data.user);
+                setAccessToken(data.token);
+                setAuthUser(data.userData);
+                connectSocket(data.userData);
+            } else {
+                setAccessToken(null);
+                setAuthUser(null);
             }
         } catch (error) {
-            const errorMessage = error.response?.data?.message || error.message || "Authentication failed";
-            console.log("Error checking auth", errorMessage);
-            if (authUser) {
-                toast.error("Session expired, please login again");
-                logout();
-            }
+            console.error("Auth check failed:", error);
+            setAccessToken(null);
+            setAuthUser(null);
+        } finally {
+            setLoading(false);
         }
     };
 
     //login func to handle socket connection on login
     const login = async (state, credentials) => {
         try {
-            const { data } = await axios.post(`/api/auth/${state}`, credentials);
+            const { data } = await axiosInstance.post(`/api/auth/${state}`, credentials);
             if (data?.success) {
-                setToken(data.token);
-                localStorage.setItem("token", data.token);
-                axios.defaults.headers.common["Authorization"] = `Bearer ${data.token}`;
+                setAccessToken(data.token);
                 setAuthUser(data.userData);
                 connectSocket(data.userData);
                 toast.success(data.message);
@@ -65,20 +85,33 @@ export const AuthProvider = ({ children }) => {
 
     //logout func to disconnect socket on logout
     const logout = async () => {
-        localStorage.removeItem("token");
-        setToken(null);
+        try {
+            await axiosInstance.post('/api/auth/logout');
+        } catch (error) {
+            console.error("Logout error:", error);
+        }
+        const s = socketRef.current;
+        if (s?.connected) {
+            try {
+                s.disconnect();
+            }
+            catch (err) {
+                console.error("Error disconnecting socket:", err);
+            }
+        }
+        socketRef.current = null;
         setAuthUser(null);
         setOnlineUsers([]);
-        axios.defaults.headers.common["Authorization"] = null;
-        toast.success("Logged out successfully");
-        if (socket && socket.disconnect) socket.disconnect();
+        setAccessToken(null);
+        // if (socket && socket?.connected) socket.disconnect();
         setSocket(null);
+        toast.success("Logged out successfully");
     }
 
     //update profile func to update authUser state
     const updateProfile = async (formData) => {
         try {
-            const { data } = await axios.put("/api/auth/update-profile", formData, {
+            const { data } = await axiosInstance.put("/api/auth/update-profile", formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
@@ -102,8 +135,9 @@ export const AuthProvider = ({ children }) => {
     //connect socket to handle real-time events
     const connectSocket = (userData) => {
         if (!userData || socket?.connected) return;
+        if (socketRef.current?.connected) return;
 
-        const token = localStorage.getItem("token");
+        const token = getAccessToken();
         if (!token) {
             console.error("No token found, cannot connect socket");
             return;
@@ -120,6 +154,7 @@ export const AuthProvider = ({ children }) => {
             },
         });
         newSocket.connect();
+        socketRef.current = newSocket;
         setSocket(newSocket);
 
         newSocket.on("getOnlineUsers", (userIds) => {
@@ -140,7 +175,6 @@ export const AuthProvider = ({ children }) => {
 
         newSocket.on('connect_error', (err) => { // Log connection errors
             console.error('Socket connection failed:', err.message);
-
             // Handle authentication errors specifically
             if (err.message.includes('Authentication error')) {
                 console.error('Socket authentication failed - token may be invalid or expired');
@@ -159,18 +193,15 @@ export const AuthProvider = ({ children }) => {
     }
 
     useEffect(() => { // on initial load, check for token and set axios header
-        if (token) {
-            localStorage.setItem("token", token);
-            axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
-            checkAuth();
-        }
+        checkAuth();
     }, []);
 
     const value = {
-        axios, //passing axios because its configured here with baseURL and auth header
+        axios: axiosInstance, // Provide axiosInstance instead of plain axios
         authUser,
         onlineUsers,
         socket,
+        loading,
         login,
         logout,
         updateProfile,

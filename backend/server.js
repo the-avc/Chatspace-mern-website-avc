@@ -2,15 +2,14 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import http from 'http';
-import jwt from 'jsonwebtoken';
 import { connectDB } from './lib/db.js';
-import { User } from './models/user-model.js';
 import { verifySocket } from './middlewares/auth.js';
 import userRouter from './routes/user-routes.js';
 import messageRouter from './routes/messages-routes.js';
 import aiRouter from "./routes/ai-routes.js";
 import { Server } from 'socket.io';
 import { loadAiEnabled } from './controllers/ai-controllers.js';
+import cookieParser from 'cookie-parser';
 
 dotenv.config();
 
@@ -21,7 +20,8 @@ const PORT = process.env.PORT || 5000;
 //init socket
 export const io = new Server(server, {
     cors: {
-        origin: "*",
+        origin: process.env.FRONTEND_URL || "http://localhost:5173",
+        credentials: true,
         methods: ["GET", "POST", "PATCH"]
     }
 });
@@ -38,17 +38,19 @@ io.on("connection", (socket) => {
 
     if (userId) {
         userSocketMap.set(userId, socket.id);
+        //emit event to all connected users (convert Map keys to array)
+        io.emit("getOnlineUsers", Array.from(userSocketMap.keys()));
     }
-    //emit event to all connected users (convert Map keys to array)
-    io.emit("getOnlineUsers", Array.from(userSocketMap.keys()));
+
 
     socket.on("disconnect", () => {
         console.log(`User disconnected: ${socket.user.fullName} (${userId})`);
         if (userId) {
             userSocketMap.delete(userId);
+            //emit event to all connected users (convert Map keys to array)
+            io.emit("getOnlineUsers", Array.from(userSocketMap.keys()));
         }
-        //emit event to all connected users (convert Map keys to array)
-        io.emit("getOnlineUsers", Array.from(userSocketMap.keys()));
+
     });
 });
 
@@ -56,7 +58,11 @@ io.on("connection", (socket) => {
 //middlewares
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
-app.use(cors());
+app.use(cookieParser());
+app.use(cors({
+    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    credentials: true
+}));
 
 app.use("/api/status", (req, res) => res.send("Server is running"));
 app.use("/api/auth", userRouter);

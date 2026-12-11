@@ -55,7 +55,7 @@ const App = () => {
           </Routes>
 
           <div className='absolute bottom-2 font-mono right-4 text-white/25 text-fluid-xs pointer-events-none'>
-            © 2025 Chatspace v3.1 All rights reserved.
+            © 2025 Chatspace v4.1 All rights reserved.
           </div>
         </div>
       </Suspense>
