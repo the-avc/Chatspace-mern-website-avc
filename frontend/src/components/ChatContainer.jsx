@@ -1,20 +1,71 @@
 import React, { useContext, useState, useEffect, useRef } from 'react'
 import { assets } from '../assets/assets';
 import { formatTimestamp } from '../lib/utils';
-import { askAI, fetchAiStatus } from '../lib/ai.js';
+import { askAI, fetchAiStatus, newRequestId } from '../lib/ai.js';
 import { ChatContext } from '../../context/ChatContext';
 import { AuthContext } from '../../context/AuthContext';
 import toast from 'react-hot-toast';
 import { AiContext } from '../../context/AiContext.jsx';
+import AiMessage from './AiMessage';
+
+const AI_ID = import.meta.env.VITE_AI_ASSISTANT_ID;
 
 const ChatContainer = () => {
   const { messages, selectedUser, setSelectedUser, sendMessage, getMessages, setMessages } = useContext(ChatContext);
-  const { authUser, onlineUsers, axios } = useContext(AuthContext);
+  const { authUser, onlineUsers, axios, socket } = useContext(AuthContext);
   const { aiEnabled, setAiEnabled, handleToggleAi } = useContext(AiContext);
 
   const [input, setInput] = useState("");
+  // The AI reply currently streaming in: { requestId, text } or null
+  const [aiPending, setAiPending] = useState(null);
+  const pendingIdRef = useRef(null);
+  const isAiChat = selectedUser?._id === AI_ID;
 
   const scrollEnd = useRef(null);
+
+  // Append streamed chunks to the placeholder bubble (ignores chunks from other tabs' requests)
+  useEffect(() => {
+    if (!socket) return;
+    const handleChunk = ({ requestId, delta }) => {
+      if (requestId !== pendingIdRef.current) return;
+      setAiPending((prev) => (prev && prev.requestId === requestId ? { ...prev, text: prev.text + delta } : prev));
+    };
+    socket.on("ai:chunk", handleChunk);
+    return () => socket.off("ai:chunk", handleChunk);
+  }, [socket]);
+
+  // Ask Alison: show the user's message right away, then stream the reply into a placeholder
+  const sendToAi = async (text) => {
+    if (!aiEnabled) {
+      toast.error("AI is not available at the moment");
+      return;
+    }
+    const requestId = newRequestId();
+    const tempId = `temp-${requestId}`;
+    pendingIdRef.current = requestId;
+    setInput("");
+    setMessages((prev) => [...prev, { _id: tempId, senderId: authUser._id, receiverId: AI_ID, text, createdAt: new Date().toISOString() }]);
+    setAiPending({ requestId, text: "" });
+    try {
+      const response = await askAI(axios, { prompt: text, requestId });
+      if (pendingIdRef.current !== requestId) return; // user switched chats meanwhile
+      if (response?.success && response.userMessage && response.aiMessage) {
+        // Swap the temporary bubble for the saved messages
+        setMessages((prev) => [...prev.filter((m) => m._id !== tempId), response.userMessage, response.aiMessage]);
+      }
+    } catch (error) {
+      if (pendingIdRef.current === requestId) {
+        setMessages((prev) => prev.filter((m) => m._id !== tempId));
+        setInput(text); // give the text back so the user can retry
+        toast.error(error.response?.data?.message || 'AI service unavailable');
+      }
+    } finally {
+      if (pendingIdRef.current === requestId) {
+        pendingIdRef.current = null;
+        setAiPending(null);
+      }
+    }
+  };
 
   useEffect(() => {
     // Fetch initial AI status from server
@@ -38,20 +89,9 @@ const ChatContainer = () => {
 
     const text = input.trim();
 
-    if (selectedUser?._id === import.meta.env.VITE_AI_ASSISTANT_ID) {
-      setInput("");
-      try {
-        if (!aiEnabled) {
-          toast.error("AI is not available at the moment");
-          return;
-        }
-        const response = await askAI(axios, { prompt: text });
-        if (response?.success && response?.userMessage && response?.aiMessage) {
-          setMessages(prev => [...prev, response.userMessage, response.aiMessage]);
-        }
-      } catch (error) {
-        toast.error('AI service unavailable');
-      }
+    if (isAiChat) {
+      if (aiPending) return; // one AI reply at a time
+      await sendToAi(text);
       return;
     }
     await sendMessage({ text });
@@ -100,6 +140,9 @@ const ChatContainer = () => {
 
   useEffect(() => {
     if (!selectedUser) return;
+    // Switching chats abandons any AI reply still streaming into the old one
+    pendingIdRef.current = null;
+    setAiPending(null);
     // Now AI assistant messages are also stored in DB, so fetch them like regular messages
     getMessages(selectedUser._id);
   }, [selectedUser]);
@@ -112,6 +155,11 @@ const ChatContainer = () => {
       }, 100);
     }
   }, [selectedUser, messages]);
+
+  // Keep the streaming reply in view (instant scroll, smooth would lag behind the text)
+  useEffect(() => {
+    if (aiPending) scrollEnd.current?.scrollIntoView({ behavior: "auto", block: "end" });
+  }, [aiPending]);
 
 
   return selectedUser ? (
@@ -176,14 +224,18 @@ const ChatContainer = () => {
                     onClick={() => window.open(msg.image)}
                   />
                 )}
-                {msg.text && (
-                  <div className={`max-w-[280px] p-3 rounded-2xl text-fluid-sm ${isCurrentUser
+                {msg.text && (msg.senderId === AI_ID ? (
+                  <div className='max-w-[85%] sm:max-w-[440px] p-3 rounded-2xl rounded-bl-md text-fluid-sm bg-[#8185B2]/20 text-white'>
+                    <AiMessage text={msg.text} />
+                  </div>
+                ) : (
+                  <div className={`max-w-[280px] p-3 rounded-2xl text-fluid-sm whitespace-pre-wrap break-words ${isCurrentUser
                     ? 'bg-[#635FC7] text-white rounded-br-md'
                     : 'bg-[#8185B2]/20 text-white rounded-bl-md'
                     }`}>
                     {msg.text}
                   </div>
-                )}
+                ))}
                 <p className='text-fluid-xs text-gray-400 mt-1 px-2'>{formatTimestamp(msg.createdAt)}</p>
               </div>
 
@@ -198,6 +250,17 @@ const ChatContainer = () => {
             </div>
           );
         })}
+
+        {/* AI reply streaming in (typing dots until the first words arrive) */}
+        {aiPending && isAiChat && (
+          <div className='flex gap-2 justify-start' aria-live='polite'>
+            <img src={selectedUser?.profilePic || assets.avatar_icon} alt=""
+              className='w-8 h-8 rounded-full object-cover flex-shrink-0 mt-auto' />
+            <div className='max-w-[85%] sm:max-w-[440px] p-3 rounded-2xl rounded-bl-md text-fluid-sm bg-[#8185B2]/20 text-white'>
+              <AiMessage text={aiPending.text} streaming />
+            </div>
+          </div>
+        )}
         <div ref={scrollEnd} className='h-1'></div>
       </div>
 
@@ -206,7 +269,8 @@ const ChatContainer = () => {
         <div className='flex items-center flex-1 px-3 rounded-full'>
           <input
             type="text"
-            placeholder='Type a message...'
+            placeholder={aiPending && isAiChat ? 'Alison is replying…' : 'Type a message...'}
+            disabled={Boolean(aiPending && isAiChat)}
             className='flex-1 text-sm p-3 border-none rounded-lg outline-none text-white placeholder-gray-400'
             onChange={(e) => setInput(e.target.value)}
             value={input}
@@ -230,7 +294,7 @@ const ChatContainer = () => {
           </label>
 
         </div>
-        <i className="fi fi-ss-paper-plane-top text-white cursor-pointer"
+        <i className={`fi fi-ss-paper-plane-top ${aiPending && isAiChat ? 'text-gray-500 cursor-not-allowed' : 'text-white cursor-pointer'}`}
           onClick={(e) => handleSendMessage(e)}
         ></i>
 

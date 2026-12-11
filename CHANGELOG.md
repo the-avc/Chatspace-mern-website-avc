@@ -4,6 +4,19 @@ All notable changes to ChatSpace are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/):
 `MAJOR` for breaking changes, `MINOR` for new features, `PATCH` for fixes.
 
+## [4.3.0] - 2026-12-11
+
+### Added
+- AI replies stream in live, word by word, over the existing Socket.IO connection
+  (typing dots until the first words arrive, blinking caret while streaming).
+- AI messages render Markdown (bold, lists, code blocks, tables, links) via `react-markdown`;
+  raw HTML is never rendered and links open in a new tab.
+- The user's message appears instantly while Alison replies; on failure the text is restored to the input.
+
+### Changed
+- AI uses low reasoning effort and a 1,024-token reply cap for faster, bounded responses.
+- Input is disabled while an AI reply is in progress (one reply at a time).
+
 ## [4.2.0] - 2026-12-11
 
 ### Added
@@ -56,6 +69,7 @@ Original release: real-time 1:1 chat (React, Express, Socket.IO, MongoDB), JWT a
 Cloudinary image messages, Groq-powered AI assistant with admin on/off switch,
 animated backgrounds.
 
+[4.3.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.1.1...v4.2.0
 [4.1.1]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.1.0...v4.1.1
 [4.1.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v3.1.0...v4.1.0

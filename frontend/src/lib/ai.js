@@ -1,7 +1,13 @@
-export async function askAI(axios, { prompt, messages, model } = {}) {
-	const body = Array.isArray(messages) && messages.length > 0 ? { messages, model } : { prompt, model }; // messages is an array of objects and prompt is a string
-	const { data } = await axios.post("/api/ai/chat", body);
+// Sends a prompt to Alison. The reply streams in over the socket as "ai:chunk" events tagged with
+// requestId; this promise resolves with both saved messages once the reply is complete.
+export async function askAI(axios, { prompt, requestId }) {
+	const { data } = await axios.post("/api/ai/chat", { prompt, requestId });
 	return data;
+}
+
+// Unique id to match streamed chunks to the right placeholder bubble
+export function newRequestId() {
+	return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 //function to toggle aiEnabled state on server
