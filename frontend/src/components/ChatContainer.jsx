@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect, useRef } from 'react'
+import React, { useContext, useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { assets } from '../assets/assets';
 import { formatTimestamp } from '../lib/utils';
 import { askAI, fetchAiStatus, newRequestId } from '../lib/ai.js';
@@ -11,19 +11,22 @@ import AiMessage from './AiMessage';
 const AI_ID = import.meta.env.VITE_AI_ASSISTANT_ID;
 
 const ChatContainer = () => {
-  const { messages, selectedUser, setSelectedUser, sendMessage, getMessages, setMessages, typingUsers, sendTyping } = useContext(ChatContext);
+  const { messages, selectedUser, setSelectedUser, sendMessage, getMessages, setMessages, typingUsers, sendTyping, hasMore, loadingOlder, loadOlderMessages } = useContext(ChatContext);
   const { authUser, onlineUsers, axios, socket } = useContext(AuthContext);
   const { aiEnabled, setAiEnabled, handleToggleAi } = useContext(AiContext);
 
   const [input, setInput] = useState("");
-  // The AI reply currently streaming in: { requestId, text } or null
+  //AI reply being streamed { requestId, text }
   const [aiPending, setAiPending] = useState(null);
   const pendingIdRef = useRef(null);
   const isAiChat = selectedUser?._id === AI_ID;
 
   const scrollEnd = useRef(null);
+  const chatAreaRef = useRef(null);
+  const scrollRestoreRef = useRef(null);
+  const justOpenedRef = useRef(false);
 
-  // --- Typing indicator (outgoing): "start" once, then "stop" after 3s without keystrokes
+  //typing indicator, stop after 3s idle
   const isTypingRef = useRef(false);
   const typingStopTimer = useRef(null);
   const selectedIdRef = useRef(null);
@@ -48,15 +51,14 @@ const ChatContainer = () => {
     typingStopTimer.current = setTimeout(stopTyping, 3000);
   };
 
-  // Track the open chat; when it changes (or the component unmounts), stop typing to the old one
+  //stop typing when chat changes
   useEffect(() => {
     selectedIdRef.current = selectedUser?._id ?? null;
     return () => stopTyping();
-    // Only re-run when the open chat changes; stopTyping reads refs, so it's never stale
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedUser?._id]);
 
-  // Append streamed chunks to the placeholder bubble (ignores chunks from other tabs' requests)
+  //append streamed chunks to AI reply
   useEffect(() => {
     if (!socket) return;
     const handleChunk = ({ requestId, delta }) => {
@@ -67,7 +69,7 @@ const ChatContainer = () => {
     return () => socket.off("ai:chunk", handleChunk);
   }, [socket]);
 
-  // Ask Alison: show the user's message right away, then stream the reply into a placeholder
+  //func to send msg to AI
   const sendToAi = async (text) => {
     if (!aiEnabled) {
       toast.error("AI is not available at the moment");
@@ -81,15 +83,15 @@ const ChatContainer = () => {
     setAiPending({ requestId, text: "" });
     try {
       const response = await askAI(axios, { prompt: text, requestId });
-      if (pendingIdRef.current !== requestId) return; // user switched chats meanwhile
+      if (pendingIdRef.current !== requestId) return; //chat switched
       if (response?.success && response.userMessage && response.aiMessage) {
-        // Swap the temporary bubble for the saved messages
+        //replace temp msg with saved msgs
         setMessages((prev) => [...prev.filter((m) => m._id !== tempId), response.userMessage, response.aiMessage]);
       }
     } catch (error) {
       if (pendingIdRef.current === requestId) {
         setMessages((prev) => prev.filter((m) => m._id !== tempId));
-        setInput(text); // give the text back so the user can retry
+        setInput(text);
         toast.error(error.response?.data?.message || 'AI service unavailable');
       }
     } finally {
@@ -123,7 +125,7 @@ const ChatContainer = () => {
     const text = input.trim();
 
     if (isAiChat) {
-      if (aiPending) return; // one AI reply at a time
+      if (aiPending) return; //one reply at a time
       await sendToAi(text);
       return;
     }
@@ -174,23 +176,44 @@ const ChatContainer = () => {
 
   useEffect(() => {
     if (!selectedUser) return;
-    // Switching chats abandons any AI reply still streaming into the old one
+    //drop pending AI reply on chat switch
     pendingIdRef.current = null;
     setAiPending(null);
+    justOpenedRef.current = true;
     // Now AI assistant messages are also stored in DB, so fetch them like regular messages
     getMessages(selectedUser._id);
   }, [selectedUser]);
 
+  //load older messages when scrolled near the top
+  const handleScroll = async (e) => {
+    const el = e.currentTarget;
+    if (el.scrollTop > 80 || !hasMore || loadingOlder) return;
+    scrollRestoreRef.current = { height: el.scrollHeight, top: el.scrollTop };
+    const loaded = await loadOlderMessages();
+    if (!loaded) scrollRestoreRef.current = null;
+  };
+
+  //keep position after older messages are added on top
+  useLayoutEffect(() => {
+    const el = chatAreaRef.current;
+    if (!el || !scrollRestoreRef.current) return;
+    el.scrollTop = el.scrollHeight - scrollRestoreRef.current.height + scrollRestoreRef.current.top;
+    scrollRestoreRef.current = null;
+  }, [messages]);
+
+  //scroll to bottom only when a new message is added at the end
+  const lastMsgId = messages.at(-1)?._id;
   useEffect(() => {
-    // Scroll to bottom when user is selected or messages change
-    if (selectedUser && scrollEnd.current && messages.length) {
+    if (selectedUser && scrollEnd.current && lastMsgId) {
+      const behavior = justOpenedRef.current ? "auto" : "smooth";
+      justOpenedRef.current = false;
       setTimeout(() => {
-        scrollEnd.current?.scrollIntoView({ behavior: "smooth" });
+        scrollEnd.current?.scrollIntoView({ behavior });
       }, 100);
     }
-  }, [selectedUser, messages]);
+  }, [selectedUser, lastMsgId]);
 
-  // Keep the streaming reply in view (instant scroll, smooth would lag behind the text)
+  //keep streaming reply in view
   useEffect(() => {
     if (aiPending) scrollEnd.current?.scrollIntoView({ behavior: "auto", block: "end" });
   }, [aiPending]);
@@ -242,7 +265,10 @@ const ChatContainer = () => {
       </div>
 
       {/* -------------------CHAT AREA-------------------------------------  */}
-      <div className='flex flex-col h-[calc(100%-120px)] overflow-y-scroll p-4 pb-6 space-y-3'>
+      <div ref={chatAreaRef} onScroll={handleScroll} className='flex flex-col h-[calc(100%-120px)] overflow-y-scroll p-4 pb-6 space-y-3'>
+        {loadingOlder && (
+          <p className='text-center text-fluid-xs text-gray-400'>Loading older messages…</p>
+        )}
         {messages.map((msg, index) => {
           const isCurrentUser = msg.senderId === authUser._id;
           return (
@@ -276,7 +302,7 @@ const ChatContainer = () => {
                 ))}
                 <p className='text-fluid-xs text-gray-400 mt-1 px-2 flex items-center gap-1'>
                   {formatTimestamp(msg.createdAt)}
-                  {/* Read receipt on our own messages (not in the AI chat, where everything is instantly read) */}
+                  {/* read receipt */}
                   {isCurrentUser && !isAiChat && (
                     <span className={msg.seen ? 'text-sky-400' : 'text-gray-400'}
                       title={msg.seen ? 'Seen' : 'Sent'} aria-label={msg.seen ? 'Seen' : 'Sent'}>
@@ -298,7 +324,7 @@ const ChatContainer = () => {
           );
         })}
 
-        {/* AI reply streaming in (typing dots until the first words arrive) */}
+        {/* AI reply being streamed */}
         {aiPending && isAiChat && (
           <div className='flex gap-2 justify-start' aria-live='polite'>
             <img src={selectedUser?.profilePic || assets.avatar_icon} alt=""

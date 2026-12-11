@@ -8,7 +8,7 @@ const axiosInstance = axios.create({
     withCredentials: true,
 });
 
-// Token management (access token lives only in memory, refresh token in an httpOnly cookie)
+// Token management
 let currentAccessToken = null;
 let tokenRefreshFail = null;
 let refreshPromise = null;
@@ -28,12 +28,10 @@ export const setTokenRefreshFailCallback = (cb) => {
     tokenRefreshFail = cb;
 }
 
-// Single-flight refresh: if several requests hit 401 at once, they all wait for ONE refresh call.
-// (The server rotates the refresh token, so a second parallel refresh would look like token
-// reuse and log the user out.)
+//single refresh call shared by parallel 401s
 export const refreshSession = () => {
     if (!refreshPromise) {
-        // Plain axios so this call never goes through the interceptor below
+        //plain axios to skip interceptor
         refreshPromise = axios
             .post(`${backendURL}/api/auth/refresh-token`, null, { withCredentials: true })
             .then(({ data }) => {
@@ -55,7 +53,7 @@ axiosInstance.interceptors.response.use(
         const { config: originalRequest, response } = error;
         const url = originalRequest?.url || "";
 
-        // Only handle 401s that haven't been retried and aren't auth requests themselves
+        // Only handle 401s that haven't been retried and aren't auth requests
         const isAuthCall = ["/refresh-token", "/login", "/signup", "/logout"].some((p) => url.includes(p));
         if (response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthCall) {
             originalRequest._retry = true;

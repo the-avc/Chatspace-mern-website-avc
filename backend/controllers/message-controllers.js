@@ -5,18 +5,20 @@ import { io } from "../server.js";
 import mongoose from "mongoose";
 
 const MAX_MESSAGE_LENGTH = 2000;
+const PAGE_SIZE = 30;
+const MAX_PAGE_SIZE = 50;
 
 //get all users list
 export const getUsersForSidebar = async (req, res) => {
     try {
         const userId = req.user._id;
 
-        // Only public profile fields: other users' emails are not exposed
+        //only public fields, no emails
         const filteredUsers = await User
             .find({ _id: { $ne: userId } })
             .select("fullName profilePic bio");
 
-        // Count unseen msgs per sender in a single query
+        //count number of msgs not seen
         const unseen = await Message.aggregate([
             { $match: { receiverId: userId, seen: false } },
             { $group: { _id: "$senderId", count: { $sum: 1 } } },
@@ -35,18 +37,27 @@ export const getAllMessages = async (req, res) => {
     try {
         const userId = req.user._id;
         const otherUserId = req.params.userId;
-        if (!mongoose.isValidObjectId(otherUserId)) {
+        const { before } = req.query;
+        const limit = Math.min(Number(req.query.limit) || PAGE_SIZE, MAX_PAGE_SIZE);
+        if (!mongoose.isValidObjectId(otherUserId) || (before && !mongoose.isValidObjectId(before))) {
             return res.status(400).json({ success: false, message: "Invalid user id" });
         }
 
-        const messages = await Message
-            .find({
-                $or: [
-                    { senderId: userId, receiverId: otherUserId },
-                    { senderId: otherUserId, receiverId: userId }
-                ]
-            })
-            .sort({ createdAt: 1, _id: 1 }) // _id breaks ties when two messages share a timestamp (AI prompt + reply)
+        //latest page first, older pages using ?before=<msgId>
+        const query = {
+            $or: [
+                { senderId: userId, receiverId: otherUserId },
+                { senderId: otherUserId, receiverId: userId }
+            ]
+        };
+        if (before) query._id = { $lt: before };
+
+        const page = await Message
+            .find(query)
+            .sort({ _id: -1 })
+            .limit(limit + 1)
+        const hasMore = page.length > limit;
+        const messages = page.slice(0, limit).reverse();
 
         const result = await Message.updateMany({
             senderId: otherUserId,
@@ -55,11 +66,11 @@ export const getAllMessages = async (req, res) => {
         }, {
             $set: { seen: true }
         })
-        // Read receipt: tell the sender (all their tabs) that we've now seen their messages
+        //read receipt to sender
         if (result.modifiedCount > 0) {
             io.to(String(otherUserId)).emit("messagesSeen", { by: String(userId) });
         }
-        res.status(200).json({ success: true, messages });
+        res.status(200).json({ success: true, messages, hasMore });
     } catch (error) {
         console.log("Get messages error:", error);
         res.status(500).json({ success: false, message: "Internal server error" });
@@ -73,7 +84,7 @@ export const makeMsgSeen = async (req, res) => {
         if (!mongoose.isValidObjectId(msgId)) {
             return res.status(400).json({ success: false, message: "Invalid message id" });
         }
-        // Only the receiver of a message may mark it as seen
+        //only receiver can mark seen
         const updated = await Message.findOneAndUpdate(
             { _id: msgId, receiverId: req.user._id },
             { seen: true }
@@ -81,7 +92,7 @@ export const makeMsgSeen = async (req, res) => {
         if (!updated) {
             return res.status(404).json({ success: false, message: "Message not found" });
         }
-        // Read receipt for a message that arrived while the chat was open
+        //read receipt to sender
         if (!updated.seen) {
             io.to(String(updated.senderId)).emit("messagesSeen", { by: String(req.user._id) });
         }
@@ -98,7 +109,7 @@ export const sendMessage = async (req, res) => {
         const senderId = req.user._id;
         const receiverId = req.params.userId;
         const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
-        // On early exits, remove the temp file multer may have saved
+        //delete temp file on early return
         const reject = (status, message) => {
             if (req.file) safeDeleteFile(req.file.path);
             return res.status(status).json({ success: false, message });
@@ -122,7 +133,6 @@ export const sendMessage = async (req, res) => {
             return reject(404, "User not found");
         }
 
-        // Upload permission and file type are already enforced by the upload middleware
         let imageUrl = "";
         if (req.file) {
             const uploadResponse = await uploadOnCloudinary(req.file.path);
@@ -139,7 +149,7 @@ export const sendMessage = async (req, res) => {
             image: imageUrl
         });
 
-        // Every socket of the receiver joins a room named after their userId (all tabs get it)
+        //emit new message to receiver's room (all tabs)
         io.to(String(receiverId)).emit("newMessage", newMessage);
 
         res.status(201).json({ success: true, newMessage });

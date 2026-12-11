@@ -11,7 +11,7 @@ router.post('/login', authLimiter, login);
 router.post('/refresh-token', refreshToken);
 router.put('/update-profile', verifyToken, checkUploadEnabled, uploadImage('profilePic'), updateProfile);
 router.get('/get-profile', verifyToken, getUserProfile);
-// No verifyToken: logout must work even when the access token has already expired
+//no verifyToken, works with expired access token
 router.post('/logout', logout);
 
 export default router;

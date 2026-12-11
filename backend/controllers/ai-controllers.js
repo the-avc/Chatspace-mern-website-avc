@@ -4,14 +4,13 @@ import { User } from "../models/user-model.js";
 import { io } from "../server.js";
 
 const MAX_PROMPT_LENGTH = 2000;
-// Model is chosen by the server only (clients can't switch to a pricier model)
+//model is fixed on server
 const AI_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
 const SYSTEM_PROMPT = "You are Alison A.I., a helpful assistant created by Mr. AVC for the Chatspace app. " +
 	"Keep answers concise and conversational. You may use Markdown (bold, lists, code blocks) when it helps.";
-const MAX_REPLY_TOKENS = 1024;  // bounds cost and response time
-const STREAM_FLUSH_MS = 40;     // how often streamed text is pushed to the browser
-// gpt-oss models "think" before answering: low effort is plenty for chat, and the hidden
-// reasoning text isn't needed, so don't transfer it. Other models don't take these options.
+const MAX_REPLY_TOKENS = 1024;
+const STREAM_FLUSH_MS = 40; //batch streamed chunks
+//low reasoning for gpt-oss models, faster replies
 const REASONING_OPTIONS = AI_MODEL.startsWith("openai/gpt-oss")
 	? { reasoning_effort: "low", include_reasoning: false }
 	: {};
@@ -29,11 +28,11 @@ export async function loadAiEnabled() {
 	}
 }
 
-// Conversation memory: how much past chat is sent to the model as context
-const HISTORY_MESSAGES = 20;   // at most this many recent messages
-const HISTORY_CHARS = 8000;    // and at most this many characters (keeps token cost bounded)
+//conversation memory limits
+const HISTORY_MESSAGES = 20;
+const HISTORY_CHARS = 8000;
 
-// Loads the recent user <-> AI conversation, oldest first, as chat-completion messages
+//get recent chat with AI as context
 async function loadConversationHistory(userId) {
 	const aiId = process.env.AI_ASSISTANT_ID;
 	const recent = await Message.find({
@@ -48,7 +47,7 @@ async function loadConversationHistory(userId) {
 		.select("senderId text")
 		.lean();
 
-	// Walk newest -> oldest, stop once the character budget is used up
+	//newest first, stop at char limit
 	const history = [];
 	let chars = 0;
 	for (const msg of recent) {
@@ -69,7 +68,7 @@ const getGroq = () => (groqClient ??= new Groq({ apiKey: process.env.GROQ_API_KE
 export const chatWithAI = async (req, res) => {
 	try {
 		const userId = req.user._id;
-		// Only a plain prompt string is accepted: the system prompt and model stay server-side
+		//only prompt string is accepted
 		const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
 
 		if (!aiEnabled) {
@@ -85,7 +84,7 @@ export const chatWithAI = async (req, res) => {
 			return res.status(400).json({ success: false, message: `Prompt must be ${MAX_PROMPT_LENGTH} characters or less` });
 		}
 
-		// Client-generated id so the browser can match streamed chunks to its placeholder bubble
+		//id from client to match streamed chunks
 		const requestId = typeof req.body?.requestId === "string" ? req.body.requestId.slice(0, 64) : null;
 
 		const history = await loadConversationHistory(userId);
@@ -102,8 +101,7 @@ export const chatWithAI = async (req, res) => {
 			...REASONING_OPTIONS,
 		});
 
-		// Stream the reply to all of this user's tabs over the existing socket.
-		// Chunks are batched (~every 40ms) so a long answer isn't hundreds of tiny socket events.
+		//stream reply to user's room over socket
 		const room = io.to(String(userId));
 		let aiReply = "";
 		let pending = "";
@@ -124,7 +122,7 @@ export const chatWithAI = async (req, res) => {
 		flush();
 		aiReply = aiReply.trim() || "Sorry, I couldn't generate a response.";
 
-		// Save both messages only after the AI answered, so failed calls leave no orphan message
+		//save both msgs after AI replied
 		const [userMessage, aiMessage] = await Message.create([
 			{ senderId: userId, receiverId: process.env.AI_ASSISTANT_ID, text: prompt, seen: true },
 			{ senderId: process.env.AI_ASSISTANT_ID, receiverId: userId, text: aiReply, seen: true },

@@ -10,7 +10,7 @@ if (!fs.existsSync(tempDir)) {
   fs.mkdirSync(tempDir, { recursive: true });
 }
 
-// Configure storage (files go to temp dir, then get uploaded to Cloudinary and deleted)
+// Configure storage
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     cb(null, tempDir);
@@ -21,10 +21,10 @@ const storage = multer.diskStorage({
   }
 });
 
-// Only common raster formats (SVG is excluded: it can carry scripts)
+//no svg, it can carry scripts
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
-// Runs only when a file is actually attached, so text-only requests are never blocked
+// File filter function
 const fileFilter = (req, file, cb) => {
     if (req.uploadsEnabled === false) {
         const err = new Error('Image uploads are disabled by admin');
@@ -49,7 +49,7 @@ const upload = multer({
     }
 });
 
-// Wraps upload.single() so multer errors come back as JSON instead of an HTML error page
+//multer errors as json
 export const uploadImage = (fieldName) => (req, res, next) => {
     upload.single(fieldName)(req, res, (err) => {
         if (!err) return next();
@@ -63,8 +63,7 @@ export const uploadImage = (fieldName) => (req, res, next) => {
     });
 };
 
-// Reads the admin's upload switch. Only sets a flag: the fileFilter above enforces it
-// when a file is present, so text messages / profile edits still work when uploads are off.
+//check if admin enabled uploads
 export async function checkUploadEnabled(req, res, next) {
     try {
         const adminId = process.env.ADMIN_ID;

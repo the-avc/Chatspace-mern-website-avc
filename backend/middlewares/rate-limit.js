@@ -1,6 +1,6 @@
 import { rateLimit } from "express-rate-limit";
 
-// Login/signup: slows down password guessing (per IP)
+//login and signup limit per ip
 export const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 20,
@@ -9,7 +9,7 @@ export const authLimiter = rateLimit({
     message: { success: false, message: "Too many attempts, please try again in 15 minutes" },
 });
 
-// AI chat: protects the Groq API quota (per logged-in user, so must run after verifyToken)
+//ai chat limit per user (use after verifyToken)
 export const aiLimiter = rateLimit({
     windowMs: 60 * 1000,
     limit: 10,

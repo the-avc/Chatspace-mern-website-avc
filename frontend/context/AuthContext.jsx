@@ -39,12 +39,11 @@ export const AuthProvider = ({ children }) => {
     //check if user is authenticated and set user data and connect to socket
     const checkAuth = async () => {
         try {
-            // Restores the session from the httpOnly refresh cookie (no token in localStorage)
+            //restore session from refresh cookie
             const data = await refreshSession();
             setAuthUser(data.userData);
             connectSocket(data.userData);
         } catch {
-            // No valid session cookie: user simply isn't logged in
             setAccessToken(null);
             setAuthUser(null);
         } finally {
@@ -129,7 +128,7 @@ export const AuthProvider = ({ children }) => {
         }
 
         const newSocket = io(backendURL, { // this creates a new socket connection for the user to the backend
-            // A function, so every (re)connect sends the *current* access token, not the one from login time
+            //send latest token on every reconnect
             auth: (cb) => cb({ token: getAccessToken() }),
         });
         let authRetried = false;
@@ -156,9 +155,9 @@ export const AuthProvider = ({ children }) => {
         newSocket.on('connect_error', async (err) => {
             if (!err.message.includes('Authentication error')) {
                 console.error('Socket connection failed:', err.message);
-                return; // network problem: socket.io keeps retrying on its own
+                return;
             }
-            // Access token expired while the socket was disconnected: refresh once, then reconnect
+            //token expired, refresh once and reconnect
             if (!authRetried) {
                 authRetried = true;
                 try {
@@ -166,7 +165,6 @@ export const AuthProvider = ({ children }) => {
                     newSocket.connect();
                     return;
                 } catch {
-                    // fall through to session-expired handling
                 }
             }
             handleTokenRefreshFail();

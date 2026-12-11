@@ -23,8 +23,8 @@ const MessageSchema = new mongoose.Schema({
     }
 }, { timestamps: true })
 
-// Speeds up loading a conversation and counting unread messages
-MessageSchema.index({ senderId: 1, receiverId: 1, createdAt: 1 });
+//indexes for chat and unseen queries
+MessageSchema.index({ senderId: 1, receiverId: 1, _id: -1 });
 MessageSchema.index({ receiverId: 1, seen: 1 });
 
 export const Message = mongoose.model("Message", MessageSchema)

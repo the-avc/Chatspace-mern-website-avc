@@ -2,10 +2,10 @@ import React from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
-// Links from the AI open in a new tab and can't access this page (rel=noopener)
+//open links in new tab
 const markdownComponents = {
   a: (props) => {
-    const { node: _node, ...rest } = props; // `node` is react-markdown's AST node, not an HTML attribute
+    const { node: _node, ...rest } = props;
     return <a {...rest} target="_blank" rel="noopener noreferrer" />;
   },
 };
@@ -18,7 +18,7 @@ export const TypingDots = () => (
   </span>
 );
 
-// Renders AI text as Markdown. react-markdown never renders raw HTML, so this is XSS-safe.
+//render AI text as markdown (no raw html)
 const AiMessage = ({ text, streaming = false }) => (
   <div className={`ai-markdown ${streaming ? 'is-streaming' : ''}`}>
     {text ? (

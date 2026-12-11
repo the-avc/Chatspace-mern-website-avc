@@ -28,7 +28,7 @@
 .text-fluid-xl { font-size: var(--fluid-xl); }
 .text-fluid-2xl { font-size: var(--fluid-2xl); }
 .text-fluid-3xl { font-size: var(--fluid-3xl); }
-/* AI messages rendered from Markdown (Tailwind resets list/heading styles, so restore them here) */
+/* AI markdown messages */
 .ai-markdown { line-height: 1.5; overflow-wrap: anywhere; }
 .ai-markdown > * + * { margin-top: 0.5rem; }
 .ai-markdown ul { list-style: disc; padding-left: 1.25rem; }
@@ -44,7 +44,7 @@
 .ai-markdown th, .ai-markdown td { border: 1px solid rgba(255, 255, 255, 0.2); padding: 0.25rem 0.5rem; }
 .ai-markdown blockquote { border-left: 3px solid rgba(255, 255, 255, 0.3); padding-left: 0.75rem; color: rgba(255, 255, 255, 0.8); }
 
-/* Blinking caret at the end of the text while the AI reply is still streaming in */
+/* blinking caret while streaming */
 .ai-markdown.is-streaming > :last-child:not(ul, ol, pre, table)::after,
 .ai-markdown.is-streaming > :is(ul, ol):last-child > li:last-child::after {
   content: ""; display: inline-block; width: 0.45rem; height: 1em; margin-left: 2px;

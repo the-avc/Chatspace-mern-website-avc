@@ -1,4 +1,4 @@
-import 'dotenv/config'; // must be first so every module sees the env vars
+import 'dotenv/config'; //load env first
 import express from 'express';
 import cors from 'cors';
 import http from 'http';
@@ -13,7 +13,7 @@ import { Server } from 'socket.io';
 import { loadAiEnabled } from './controllers/ai-controllers.js';
 import cookieParser from 'cookie-parser';
 
-// Fail fast with a clear message instead of crashing later on the first login
+//check required env vars
 const requiredEnv = ['MONGODB_URI', 'JWT_SECRET_KEY', 'JWT_REFRESH_SECRET_KEY'];
 const missingEnv = requiredEnv.filter((key) => !process.env[key]);
 if (missingEnv.length) {
@@ -39,8 +39,8 @@ export const io = new Server(server, {
     }
 });
 
-// userId -> number of open connections (a user can have several tabs/devices)
-const onlineUsers = new Map();
+//store online users
+const onlineUsers = new Map(); //key:userId value:no. of open tabs
 const broadcastOnlineUsers = () => io.emit("getOnlineUsers", Array.from(onlineUsers.keys()));
 
 // Use socket authentication middleware
@@ -50,13 +50,12 @@ io.on("connection", (socket) => {
     // Use verified userId from authentication middleware
     const userId = socket.userId;
 
-    // Each user gets a room named after their id; emitting to it reaches all their tabs
+    //join room with userId, reaches all tabs
     socket.join(userId);
     onlineUsers.set(userId, (onlineUsers.get(userId) || 0) + 1);
     broadcastOnlineUsers();
 
-    // Typing indicator: relay only to the person being typed to. The sender id comes from the
-    // authenticated socket (never from the client), so it can't be spoofed.
+    //typing indicator, sent only to receiver
     socket.on("typing", (payload) => {
         const to = payload?.to;
         if (typeof to !== "string" || !mongoose.isValidObjectId(to) || to === userId) return;
@@ -90,12 +89,12 @@ app.use("/api/auth", userRouter);
 app.use("/api/messages", messageRouter);
 app.use("/api/ai", aiRouter);
 
-// Unknown API routes -> JSON 404
+//unknown routes
 app.use((req, res) => {
     res.status(404).json({ success: false, message: "Route not found" });
 });
 
-// Last-resort error handler: always JSON, never leaks stack traces
+//error handler
 app.use((err, req, res, next) => {
     const status = err.status || err.statusCode || 500;
     if (status >= 500) console.error("Unhandled error:", err);

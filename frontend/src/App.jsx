@@ -47,7 +47,7 @@ const App = () => {
           </div>
 
           <Toaster />
-          {/* Wait for the session check so a page refresh doesn't bounce through /login */}
+          {/* wait for auth check */}
           {loading ? (
             <div className='relative min-h-[100dvh] flex items-center justify-center text-white/70'>Loading…</div>
           ) : (

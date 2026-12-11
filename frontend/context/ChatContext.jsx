@@ -11,12 +11,15 @@ export const ChatProvider = ({ children }) => {
     const [selectedUser, setSelectedUser] = useState(null); //this user is the one we are chatting with
     const [unseenMessages, setUnseenMessages] = useState({}); //object with userId as key and number of unseen msgs as value
 
-    const [typingUsers, setTypingUsers] = useState({}); //userId -> true while that user is typing to us
-    const typingTimers = useRef({}); //safety timeouts so "typing…" never gets stuck
+    const [hasMore, setHasMore] = useState(false); //older messages available
+    const [loadingOlder, setLoadingOlder] = useState(false);
+    const selectedUserRef = useRef(null);
+    const [typingUsers, setTypingUsers] = useState({}); //userIds who are typing
+    const typingTimers = useRef({});
 
     const { socket, axios, authUser } = useContext(AuthContext);
 
-    // Tell the other user we started/stopped typing (relayed by the server)
+    //func to send typing status
     const sendTyping = (toUserId, isTyping) => {
         if (socket?.connected && toUserId) socket.emit("typing", { to: toUserId, isTyping });
     };
@@ -46,17 +49,39 @@ export const ChatProvider = ({ children }) => {
         }
     }
 
-    //func to get all messages with selected user
+    //func to get latest messages with selected user
     const getMessages = async (userId) => {
         try {
             const { data } = await axios.get(`/api/messages/${userId}`);
-            if (data?.success) {
+            if (data?.success && selectedUserRef.current === userId) {
                 setMessages(data.messages);
+                setHasMore(data.hasMore);
             }
 
         } catch (error) {
             toast.error(error.message);
         }
+    }
+
+    //func to load older messages when scrolled to top
+    const loadOlderMessages = async () => {
+        const oldest = messages[0];
+        if (!selectedUser || !hasMore || loadingOlder || !oldest || String(oldest._id).startsWith("temp-")) return false;
+        const userId = selectedUser._id;
+        setLoadingOlder(true);
+        try {
+            const { data } = await axios.get(`/api/messages/${userId}`, { params: { before: oldest._id } });
+            if (data?.success && selectedUserRef.current === userId) {
+                setMessages((prev) => [...data.messages, ...prev]);
+                setHasMore(data.hasMore);
+                return data.messages.length > 0;
+            }
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setLoadingOlder(false);
+        }
+        return false;
     }
 
     //func to send message to selected user
@@ -85,7 +110,7 @@ export const ChatProvider = ({ children }) => {
 
     // define the event handler
     const handleNewMessage = (newMessage) => {
-        clearTyping(newMessage.senderId); // their message arrived, so they've stopped typing
+        clearTyping(newMessage.senderId);
         if (selectedUser && newMessage.senderId === selectedUser._id) {
             newMessage.seen = true;
             setMessages((prev) => [...prev, newMessage]);
@@ -112,17 +137,17 @@ export const ChatProvider = ({ children }) => {
 
     }, [socket, selectedUser]);
 
-    // Typing indicator + read receipts
+    //typing indicator and read receipts
     useEffect(() => {
         if (!socket) return;
         const handleTyping = ({ from, isTyping }) => {
             if (!isTyping) return clearTyping(from);
             setTypingUsers((prev) => (prev[from] ? prev : { ...prev, [from]: true }));
-            // If the "stopped typing" event is lost (tab closed, network drop), clear after 5s anyway
+            //clear after 5s if stop event is lost
             clearTimeout(typingTimers.current[from]);
             typingTimers.current[from] = setTimeout(() => clearTyping(from), 5000);
         };
-        // `by` has now seen every message we sent them -> show ✓✓
+        //mark our msgs as seen
         const handleSeen = ({ by }) => {
             setMessages((prev) => prev.map((m) =>
                 m.receiverId === by && m.senderId === authUser?._id && !m.seen ? { ...m, seen: true } : m
@@ -136,10 +161,18 @@ export const ChatProvider = ({ children }) => {
         };
     }, [socket, authUser?._id]);
 
-    // Clear all pending typing timers when the provider unmounts
+    //clear timers on unmount
     useEffect(() => () => Object.values(typingTimers.current).forEach(clearTimeout), []);
 
+    useEffect(() => {
+        selectedUserRef.current = selectedUser?._id ?? null;
+        setHasMore(false);
+    }, [selectedUser?._id]);
+
     const value = {
+        hasMore,
+        loadingOlder,
+        loadOlderMessages,
         typingUsers,
         sendTyping,
         messages,

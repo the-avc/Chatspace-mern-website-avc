@@ -8,7 +8,7 @@ router.get("/users", verifyToken, getUsersForSidebar);
 router.get("/:userId", verifyToken, getAllMessages);
 router.put("/seen/:msgId", verifyToken, makeMsgSeen);
 
-// Image is optional: text-only messages skip the file filter entirely
+//image is optional for text-only messages
 router.post("/send/:userId", verifyToken, checkUploadEnabled, uploadImage('image'), sendMessage);
 
 export default router;

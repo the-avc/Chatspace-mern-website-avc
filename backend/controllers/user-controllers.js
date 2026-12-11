@@ -16,7 +16,7 @@ const REFRESH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000; // 7 days
 const setRefreshCookie = (res, token) =>
     res.cookie('refreshToken', token, { ...refreshCookieOptions, maxAge: REFRESH_COOKIE_MAX_AGE });
 
-// Removes fields that must never leave the server
+//remove password and refresh token
 const toSafeUser = (userDoc) => {
     const { password, refreshToken, ...safe } = userDoc.toObject();
     return safe;
@@ -26,7 +26,7 @@ const toSafeUser = (userDoc) => {
 export const signup = async (req, res) => {
     try {
         const { fullName, email, password } = req.body || {};
-        // typeof checks also block NoSQL operator injection like { "$ne": null }
+        //strings only, blocks nosql injection
         if (typeof fullName !== "string" || typeof email !== "string" || typeof password !== "string") {
             return res.status(400).json({ success: false, message: "All fields are required" });
         }
@@ -38,7 +38,7 @@ export const signup = async (req, res) => {
         if (!EMAIL_REGEX.test(normalizedEmail)) {
             return res.status(400).json({ success: false, message: "Invalid email address" });
         }
-        // bcrypt only uses the first 72 bytes of a password
+        //bcrypt uses max 72 bytes
         if (password.length < 6 || password.length > 72) {
             return res.status(400).json({ success: false, message: "Password must be 6-72 characters" });
         }
@@ -49,7 +49,6 @@ export const signup = async (req, res) => {
         }
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
-        // profilePic/bio are not taken from the request: pictures only come from Cloudinary uploads
         const newUser = await User.create({ fullName: name, email: normalizedEmail, password: hashedPassword });
 
         const accessToken = generateToken(newUser._id);
@@ -59,7 +58,7 @@ export const signup = async (req, res) => {
         setRefreshCookie(res, refreshToken);
         res.status(201).json({ success: true, message: "User created successfully", userData: toSafeUser(newUser), token: accessToken });
     } catch (error) {
-        if (error?.code === 11000) { // unique email index (two signups at the same moment)
+        if (error?.code === 11000) { //duplicate email
             return res.status(400).json({ success: false, message: "User already exists" });
         }
         console.log("Signup error:", error);
@@ -100,7 +99,7 @@ export const updateProfile = async (req, res) => {
     try {
         const { fullName, bio } = req.body || {};
         const updates = {};
-        // On early exits, remove the temp file multer may have saved
+        //delete temp file on early return
         const reject = (status, message) => {
             if (req.file) safeDeleteFile(req.file.path);
             return res.status(status).json({ success: false, message });
@@ -121,7 +120,6 @@ export const updateProfile = async (req, res) => {
             updates.bio = cleanBio;
         }
 
-        // Upload permission and file type are already enforced by the upload middleware
         if (req.file) {
             const uploadResponse = await uploadOnCloudinary(req.file.path);
             if (!uploadResponse) {
@@ -156,13 +154,13 @@ export const refreshToken = async (req, res) => {
         const user = await User.findById(decoded.id).select("+refreshToken");
 
         if (!user || user.refreshToken !== refreshToken) {
-            // Token reuse detected (old token presented again): end every session for this user
+            //token reuse detected, invalidate all sessions
             await User.findByIdAndUpdate(decoded.id, { refreshToken: null });
             res.clearCookie('refreshToken', refreshCookieOptions);
             return res.status(401).json({ success: false, message: "Invalid refresh token" });
         }
 
-        // Rotate: every refresh issues a new refresh token
+        //rotate refresh token
         const newAccessToken = generateToken(user._id);
         const newRefreshToken = generateRefreshToken(user._id);
         user.refreshToken = newRefreshToken;
@@ -184,7 +182,7 @@ export const refreshToken = async (req, res) => {
     }
 }
 
-//logout user: identified by the refresh cookie, so it works even after the access token expired
+//logout user using refresh cookie
 export const logout = async (req, res) => {
     try {
         const refreshToken = req.cookies?.refreshToken;

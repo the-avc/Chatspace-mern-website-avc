@@ -31,7 +31,7 @@ const UserSchema = new mongoose.Schema({
         select: false,
         default: null,
     },
-    // Admin switches (only set on the admin / AI assistant documents)
+    //admin switches
     uploadsEnabled: { type: Boolean },
     enabled: { type: Boolean },
 }, { timestamps: true });

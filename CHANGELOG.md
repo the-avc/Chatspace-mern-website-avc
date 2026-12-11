@@ -4,6 +4,18 @@ All notable changes to ChatSpace are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/):
 `MAJOR` for breaking changes, `MINOR` for new features, `PATCH` for fixes.
 
+## [4.5.0] - 2026-12-11
+
+### Added
+- Message pagination: opening a chat loads the latest 30 messages; scrolling to the top loads
+  older ones (`GET /api/messages/:userId?before=<msgId>&limit=30`, returns `hasMore`), keeping
+  the scroll position.
+
+### Changed
+- Messages are paged by `_id` with a `{ senderId, receiverId, _id }` index.
+- Auto-scroll to bottom only happens when a new message is added, not when older ones load.
+- Code comments aligned with the project's existing style.
+
 ## [4.4.0] - 2026-12-11
 
 ### Added
@@ -82,6 +94,7 @@ Original release: real-time 1:1 chat (React, Express, Socket.IO, MongoDB), JWT a
 Cloudinary image messages, Groq-powered AI assistant with admin on/off switch,
 animated backgrounds.
 
+[4.5.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.1.1...v4.2.0
