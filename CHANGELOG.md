@@ -1,0 +1,62 @@
+# Changelog
+
+All notable changes to ChatSpace are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/):
+`MAJOR` for breaking changes, `MINOR` for new features, `PATCH` for fixes.
+
+## [4.2.0] - 2026-12-11
+
+### Added
+- AI assistant (Alison) now remembers the recent conversation: the last 20 messages
+  (up to 8,000 characters) are sent as context with every prompt.
+- App version shown in the footer is read automatically from `package.json`.
+
+## [4.1.1] - 2026-12-11
+
+### Security
+- Signup no longer returns the password hash or refresh token.
+- Login/signup inputs are validated as strings (blocks NoSQL operator injection like `{"$ne": null}`).
+- Rate limiting: 20 login/signup attempts per 15 min per IP; 10 AI prompts per minute per user.
+- Only the receiver can mark a message as seen.
+- User list no longer exposes other users' email addresses.
+- AI model and system prompt are fixed server-side; prompts capped at 2,000 characters.
+- Image uploads restricted to JPG/PNG/WEBP/GIF (SVG blocked).
+- Socket auth token is no longer accepted from the URL query string.
+- Security headers via `helmet`; all errors returned as JSON without stack traces.
+- Startup check for required env variables and distinct JWT secrets.
+- Upgraded Mongoose 8 → 9 (fixes critical MongoDB driver advisories) and patched vulnerable dependencies.
+
+### Fixed
+- Random logouts caused by parallel token refreshes (refresh is now single-flight).
+- Socket reconnects after 15 minutes failed with an expired token.
+- Unread message counts were always 0 (wrong field names; now a single aggregation).
+- Closing one browser tab marked the user offline for all tabs (socket rooms per user).
+- Disabling image uploads also blocked text messages and profile edits.
+- Crash on upload-disabled path (missing `fs` import).
+- Logout failed when the access token had expired.
+- Page refresh briefly redirected through `/login`.
+- User model timestamps were never saved; email is now unique, lowercase and trimmed.
+- AI assistant broken after Groq retired `llama-3.1-8b-instant` (now `openai/gpt-oss-20b`, configurable via `GROQ_MODEL`).
+- Socket listener leak, hardcoded AI assistant id, unstable list keys, wrong file `accept` types.
+
+### Added
+- `npm run dev` in `backend` auto-restarts the server on file changes (`node --watch`).
+
+## [4.1.0] - 2026-12-11
+
+### Added
+- Short-lived access tokens (15 min) with refresh tokens in an httpOnly cookie; no token in `localStorage`.
+- `/api/auth/refresh-token` and `/api/auth/logout` endpoints, refresh-token rotation with reuse detection.
+- Shared axios instance with automatic token refresh.
+- CORS restricted to `FRONTEND_URL`.
+
+## [3.1.0] - 2025-12-07
+
+Original release: real-time 1:1 chat (React, Express, Socket.IO, MongoDB), JWT auth,
+Cloudinary image messages, Groq-powered AI assistant with admin on/off switch,
+animated backgrounds.
+
+[4.2.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.1.1...v4.2.0
+[4.1.1]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.1.0...v4.1.1
+[4.1.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v3.1.0...v4.1.0
+[3.1.0]: https://github.com/the-avc/Chatspace-mern-website-avc/releases/tag/v3.1.0

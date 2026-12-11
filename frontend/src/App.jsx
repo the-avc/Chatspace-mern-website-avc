@@ -60,7 +60,7 @@ const App = () => {
           )}
 
           <div className='absolute bottom-2 font-mono right-4 text-white/25 text-fluid-xs pointer-events-none'>
-            © 2025 Chatspace v4.1 All rights reserved.
+            © {new Date().getFullYear()} Chatspace v{import.meta.env.VITE_APP_VERSION} All rights reserved.
           </div>
         </div>
       </Suspense>

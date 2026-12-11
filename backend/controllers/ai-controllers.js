@@ -21,6 +21,39 @@ export async function loadAiEnabled() {
 	}
 }
 
+// Conversation memory: how much past chat is sent to the model as context
+const HISTORY_MESSAGES = 20;   // at most this many recent messages
+const HISTORY_CHARS = 8000;    // and at most this many characters (keeps token cost bounded)
+
+// Loads the recent user <-> AI conversation, oldest first, as chat-completion messages
+async function loadConversationHistory(userId) {
+	const aiId = process.env.AI_ASSISTANT_ID;
+	const recent = await Message.find({
+		$or: [
+			{ senderId: userId, receiverId: aiId },
+			{ senderId: aiId, receiverId: userId },
+		],
+		text: { $nin: [null, ""] },
+	})
+		.sort({ createdAt: -1, _id: -1 })
+		.limit(HISTORY_MESSAGES)
+		.select("senderId text")
+		.lean();
+
+	// Walk newest -> oldest, stop once the character budget is used up
+	const history = [];
+	let chars = 0;
+	for (const msg of recent) {
+		chars += msg.text.length;
+		if (chars > HISTORY_CHARS) break;
+		history.push({
+			role: String(msg.senderId) === String(aiId) ? "assistant" : "user",
+			content: msg.text,
+		});
+	}
+	return history.reverse();
+}
+
 let groqClient = null;
 const getGroq = () => (groqClient ??= new Groq({ apiKey: process.env.GROQ_API_KEY }));
 
@@ -44,10 +77,12 @@ export const chatWithAI = async (req, res) => {
 			return res.status(400).json({ success: false, message: `Prompt must be ${MAX_PROMPT_LENGTH} characters or less` });
 		}
 
+		const history = await loadConversationHistory(userId);
 		const response = await getGroq().chat.completions.create({
 			model: AI_MODEL,
 			messages: [
 				{ role: "system", content: SYSTEM_PROMPT },
+				...history,
 				{ role: "user", content: prompt }
 			],
 			temperature: 0.3
