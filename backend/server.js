@@ -107,7 +107,8 @@ app.use((err, req, res, next) => {
 connectDB();
 loadAiEnabled(); // Load AI enabled status on server start
 
-if (process.env.NODE_ENV !== 'production') {
+//tests start the server themselves
+if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
     server.listen(PORT, () => {
         console.log(`Server is running on port ${PORT}`);
     });

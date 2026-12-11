@@ -144,7 +144,7 @@ export const AuthProvider = ({ children }) => {
             } else if (userIds && typeof userIds === 'object') {
                 try {
                     setOnlineUsers(Array.from(Object.keys(userIds)));
-                } catch (e) {
+                } catch {
                     setOnlineUsers([]);
                 }
             } else {
@@ -165,6 +165,7 @@ export const AuthProvider = ({ children }) => {
                     newSocket.connect();
                     return;
                 } catch {
+                    //refresh failed, session expired below
                 }
             }
             handleTokenRefreshFail();

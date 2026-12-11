@@ -4,6 +4,25 @@ All notable changes to ChatSpace are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/):
 `MAJOR` for breaking changes, `MINOR` for new features, `PATCH` for fixes.
 
+## [4.6.0] - 2026-12-11
+
+### Added
+- Backend test suite: 33 Vitest + Supertest tests (auth, token rotation, validation, uploads,
+  pagination, rate limits, socket delivery, presence, typing, read receipts) on an in-memory MongoDB.
+- GitHub Actions CI: backend tests plus frontend lint and build on every push and pull request.
+- `npm run icons` (frontend) generates an icon subset with only the icons the app uses.
+- README rewritten: architecture diagram, socket events, testing, measured performance.
+
+### Changed
+- CSS bundle 1,158 KB -> 37.8 KB and production build 16 MB -> 1.6 MB (icon font subsetting).
+- The animated background loads in its own Suspense, so pages render without waiting for three.js,
+  and it is replaced by a static gradient when the user prefers reduced motion.
+- ESLint passes with no errors (unused `react-bits` copies excluded, context files allowed to export providers).
+
+### Fixed
+- Refresh tokens issued within the same second were identical, which defeated reuse detection
+  (each refresh token now has a unique `jwtid`). Found by the new tests.
+
 ## [4.5.0] - 2026-12-11
 
 ### Added
@@ -94,6 +113,7 @@ Original release: real-time 1:1 chat (React, Express, Socket.IO, MongoDB), JWT a
 Cloudinary image messages, Groq-powered AI assistant with admin on/off switch,
 animated backgrounds.
 
+[4.6.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.5.0...v4.6.0
 [4.5.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.2.0...v4.3.0

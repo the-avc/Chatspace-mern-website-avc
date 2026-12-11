@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@flaticon/flaticon-uicons/css/all/all";
+@import "./assets/icons/icons.css"; /* only used icons, see scripts/build-icons.js */
 
 ::-webkit-scrollbar {
   display: none;

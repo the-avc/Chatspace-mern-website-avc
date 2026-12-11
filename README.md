@@ -1,112 +1,139 @@
 # ChatSpace - Modern MERN Stack Chat Application
 
-A full-featured real-time application built with the MERN stack, featuring AI integration, advanced UI components, and media support.
+A full-featured real-time chat application built with the MERN stack, featuring a streaming AI assistant, live typing and read receipts, and media support.
 
-![Chat Application](https://img.shields.io/badge/Chat-Application-blue) ![MERN Stack](https://img.shields.io/badge/Stack-MERN-green) ![Real-time](https://img.shields.io/badge/Real--time-Socket.IO-orange)
+![CI](https://github.com/the-avc/Chatspace-mern-website-avc/actions/workflows/ci.yml/badge.svg) ![MERN Stack](https://img.shields.io/badge/Stack-MERN-green) ![Real-time](https://img.shields.io/badge/Real--time-Socket.IO-orange) ![Version](https://img.shields.io/github/v/tag/the-avc/Chatspace-mern-website-avc?label=version)
 
 ## ✨ Features
 ### Core Functionality
--  **Secure JWT Authentication** - Complete user registration/login with Socket.IO JWT verification
--  **Real-time Messaging** - Instant messaging with authenticated Socket.IO connections
--  **Media Support** - image uploads with validation (5MB limit, multiple formats)
--  **Profile Management** - Enhanced profile updates with avatar upload 
--  **Real-time Presence** - Authenticated user online/offline status with secure socket mapping
+-  **Secure JWT Authentication** - Short-lived access tokens + rotating refresh tokens in an httpOnly cookie, with token-reuse detection
+-  **Real-time Messaging** - Instant messaging over authenticated Socket.IO connections, delivered to every open tab
+-  **Typing Indicator & Read Receipts** - Live "typing…" and ✓ / ✓✓ seen status
+-  **Message Pagination** - Latest 30 messages on open, older ones load on scroll (cursor based)
+-  **Media Support** - Image uploads with validation (5MB limit, JPG/PNG/WEBP/GIF)
+-  **Profile Management** - Profile updates with avatar upload
+-  **Real-time Presence** - Online/offline status that stays correct across multiple tabs
 
-### Advanced Features
--  **AI Assistant Integration** - Secure chat with AI using Groq SDK
-- **AI Usage handling by Admin** - Admin can set the usage of AI for all users
-- **Lazy Loading Components** - React.lazy() for TextType and Silk components
--  **Rich UI Components** - Added background and text animations using react-bits
--  **Optimized Cloud Storage** - DiskStorage + Cloudinary with automatic cleanup
+### AI Assistant (Alison)
+-  **Streaming Replies** - Answers stream in word by word over the existing socket
+-  **Conversation Memory** - Recent chat history is sent as context
+-  **Markdown Rendering** - Code blocks, lists and tables, with no raw HTML rendered
+-  **Admin Controls** - Admin can switch the AI on/off for everyone in real time
+-  **Rate Limited** - 10 prompts per minute per user, model fixed on the server
 
 ### Tech Stack
-- **Frontend**: React + Vite + TailwindCSS
-- **Backend**: Node.js + Express + Socket.IO
-- **Database**: MongoDB with Mongoose ODM  
+- **Frontend**: React 19 + Vite + TailwindCSS
+- **Backend**: Node.js + Express 5 + Socket.IO
+- **Database**: MongoDB with Mongoose 9
 - **Authentication**: JWT (access + refresh) with bcryptjs
 - **File Upload**: Multer + Cloudinary
-- **AI Integration**: Groq SDK
-- **Deployment**: Vercel config included; Socket.IO needs a persistent runtime
+- **AI Integration**: Groq SDK (`openai/gpt-oss-20b`, configurable)
+- **Testing & CI**: Vitest + Supertest + mongodb-memory-server, GitHub Actions
 
-## ✅ Recent Security & Performance Improvements
+## 🏗️ Architecture
 
-### Enhancements (Recently Fixed)
-- ✅ **Socket Authentication Secured** - JWT verification in Socket.IO middleware with database user validation. Every socket connection is validated against JWT + database, ensuring only logged-in users participate
-- ✅ **Enhanced File Upload Security** - Comprehensive client & server-side validation (5MB limit, type checking)
-- ✅ **FormData Optimization** - Replaced base64 uploads with proper multipart/form-data handling. Base64 encoding increases file size by ~33%, consuming more bandwidth and memory.
+```mermaid
+flowchart LR
+    Browser["React app<br/>(axios + socket.io-client)"]
+    subgraph Server["Express + Socket.IO server"]
+        MW["helmet · CORS · rate limits<br/>JWT auth · multer"]
+        REST["REST controllers<br/>auth · messages · ai"]
+        IO["Socket.IO<br/>rooms per user"]
+    end
+    Mongo[("MongoDB")]
+    Cloud["Cloudinary"]
+    Groq["Groq API"]
 
-- ✅ **DiskStorage Migration** - Switched from memoryStorage to diskStorage for better scalability.Multiple simultaneous uploads could exhaust server memory. No cleanup = disk space leak
-- ✅ **Automatic File Cleanup** - Temporary files automatically removed after Cloudinary upload
-- ✅ **Admin AI Control** - Admin can disable AI globally. Reduces API costs when not needed
-- ✅ **Dynamic Upload Controls** - Admin can toggle uploads via `checkUploadEnabled` middleware
-- ✅ **Lazy Component Loading** - React.lazy() implementation for better performance
+    Browser -- "HTTPS (Bearer token + refresh cookie)" --> MW --> REST
+    Browser <-- "WebSocket (JWT handshake)" --> IO
+    REST --> Mongo
+    REST --> Cloud
+    REST -- "streamed completion" --> Groq
+    REST -- "newMessage · messagesSeen · ai:chunk" --> IO
+```
 
-## ⚠️ Remaining Areas for Enhancement
-- **CORS Configuration** - Bind to `FRONTEND_URL` and restrict to production domains
-- **Multi-device Support** - `userSocketMap` stores one socket per user; consider supporting multiple connections
-- **Rate Limiting** - Add `express-rate-limit` to upload and authentication endpoints
-- **Refresh Token flow** - Add checks for cookie-backed routes (refresh/logout)
-- **Error Response Standardization** - Ensure consistent error format across endpoints
+Every socket joins a room named after its user id, so an event sent to a user reaches all of their tabs.
 
-### Performance Optimizations
-- **Lazy Loading** - React.lazy() for TextType and Silk components
-- **Memory Management** - DiskStorage with automatic cleanup after Cloudinary upload
+## ✅ Security & Performance
+
+### Security
+- ✅ **Socket Authentication** - JWT verified in Socket.IO middleware against the database
+- ✅ **Refresh Token Rotation** - New refresh token on every refresh; reusing an old one ends all sessions
+- ✅ **Input Validation** - String-only credentials (blocks NoSQL operator injection), email/password/length checks
+- ✅ **Rate Limiting** - 20 login/signup attempts per 15 min per IP, 10 AI prompts per minute per user
+- ✅ **No Data Leaks** - Password hash and refresh token never returned; other users' emails never exposed
+- ✅ **Upload Security** - Client & server validation, SVG blocked, temp files always cleaned up
+- ✅ **Hardened Server** - helmet headers, CORS bound to `FRONTEND_URL`, JSON errors without stack traces
+
+### Performance (measured locally against MongoDB Atlas)
+| | Before | After |
+|---|---|---|
+| Open a 1,000-message chat (p50) | 364 ms | **232 ms** |
+| Data downloaded for that chat | 283 KB | **8.5 KB** |
+| CSS bundle | 1,158 KB | **37.8 KB** |
+| Production build size | 16 MB | **1.6 MB** |
+
+- **Icon subsetting** - `npm run icons` keeps only the icons the app uses (fonts went from ~1 MB to under 3 KB)
+- **Lazy Loading** - Pages, the animated background and the markdown renderer load on demand; the background no longer blocks the first render
+- **Indexed Queries** - Indexes for conversation paging and unread counts (one aggregation instead of a query per user)
+- **Disk Storage Uploads** - Multer disk storage + Cloudinary with automatic cleanup
 
 ## 📁 Project Structure
 
 ```
 chat-app/
-├── README.md                    # This file
-├── multerchat.md               # Multer implementation docs
-├── socketchat.md               # Socket.IO implementation docs
+├── README.md
+├── CHANGELOG.md                # Version history
+├── .github/workflows/ci.yml    # Tests, lint and build on every push
 ├── backend/                    # Node.js/Express server
-│   ├── server.js              # Main server file with Socket.IO
-│   ├── package.json           # Backend dependencies
-│   ├── vercel.json            # Vercel deployment config
-│   ├── controllers/           
-│   │   ├── ai-controllers.js  
-│   │   ├── message-controllers.js 
+│   ├── server.js              # Express app + Socket.IO
+│   ├── vitest.config.js
+│   ├── controllers/
+│   │   ├── ai-controllers.js  # Streaming AI chat + memory
+│   │   ├── message-controllers.js
 │   │   └── user-controllers.js
-│   ├── lib/                   # Utility libraries
+│   ├── lib/
 │   │   ├── cloudinary.js      # Cloudinary configuration
 │   │   ├── db.js              # MongoDB connection
 │   │   └── util.js            # JWT utilities
-│   ├── middlewares/           # Express middlewares
-│   │   ├── auth.js            # JWT verification
-│   │   └── multer.js          # File upload handling (5MB limit, type checks)
-│   ├── models/                # MongoDB schemas
+│   ├── middlewares/
+│   │   ├── auth.js            # JWT verification (HTTP + socket)
+│   │   ├── multer.js          # File upload handling
+│   │   └── rate-limit.js      # Login / AI rate limits
+│   ├── models/
 │   │   ├── message-model.js
 │   │   └── user-model.js
-│   └── routes/                # API routes
-│       ├── ai-routes.js
-│       ├── messages-routes.js
-│       └── user-routes.js
+│   ├── routes/
+│   │   ├── ai-routes.js
+│   │   ├── messages-routes.js
+│   │   └── user-routes.js
+│   └── tests/                 # Vitest + Supertest suites
 └── frontend/                  # React application
-    ├── package.json           # Frontend dependencies
-    ├── vite.config.js         # Vite configuration
-    ├── vercel.json            # Vercel deployment config
-    ├── context/               # React contexts
-    │   ├── AuthContext.jsx    # Authentication state management
-    │   ├── AiContext.jsx      # AI assistant state management
-    │   └── ChatContext.jsx    # Chat state management
-    ├── react-bits/            # Custom UI components
-    │   ├── Silk/              # Silk effect component
-    │   └── TextType/          # TextType effect component
+    ├── vite.config.js
+    ├── scripts/build-icons.js # Generates the icon subset
+    ├── context/
+    │   ├── AuthContext.jsx    # Auth, tokens and socket connection
+    │   ├── AiContext.jsx      # AI on/off state
+    │   └── ChatContext.jsx    # Messages, typing, read receipts, paging
     ├── src/
-    │   ├── App.jsx            # Main app component
-    │   ├── components/        # Core components
+    │   ├── App.jsx
+    │   ├── components/
     │   │   ├── ChatContainer.jsx
+    │   │   ├── AiMessage.jsx  # Markdown + streaming bubble
+    │   │   ├── Sidebar.jsx
     │   │   ├── RightSidebar.jsx
-    │   │   └── Sidebar.jsx
-    │   ├── pages/             # Page components
+    │   │   ├── Silk/          # Animated background
+    │   │   └── TextType/      # Typing text effect
+    │   ├── pages/
     │   │   ├── HomePage.jsx
     │   │   ├── LoginPage.jsx
     │   │   └── ProfilePage.jsx
-    │   ├── lib/               # Frontend utilities
-    │   │   ├── ai.js          # AI integration
-    │   │   └── utils.js       # Helper functions
-    │   └── assets/            # Static assets
-    └── public/                # Public assets
+    │   ├── lib/
+    │   │   ├── axiosInstance.js # Token refresh interceptor
+    │   │   ├── ai.js
+    │   │   └── utils.js
+    │   └── assets/icons/      # Generated icon subset
+    └── public/
 ```
 
 ## API Endpoints
@@ -120,22 +147,28 @@ chat-app/
 - `PUT /api/auth/update-profile` - Update profile with avatar (protected)
 
 ### Messages (Protected)
-- `GET /api/messages/users` - Get all users for sidebar
-- `GET /api/messages/:userId` - Get conversation history
+- `GET /api/messages/users` - Users for sidebar + unread counts
+- `GET /api/messages/:userId?before=<msgId>&limit=30` - Conversation page (returns `hasMore`)
 - `POST /api/messages/send/:userId` - Send message (text/image)
 - `PUT /api/messages/seen/:msgId` - Mark message as read
 
 ### AI Assistant (Protected)
-- `POST /api/ai/chat` - Send message to AI (requires aiEnabled=true)
+- `POST /api/ai/chat` - Send `{ prompt, requestId }`; reply streams as `ai:chunk` socket events
 - `POST /api/ai/limiter` - Toggle AI globally (admin only)
 - `GET /api/ai/limiter` - Get the AI availability status
 
 ### Health
 - `GET /api/status` - Basic server health check
 
-### Admin Controls
-- **Upload Toggle** - Admin can enable/disable uploads via database flag
-- **AI Toggle** - Admin can control AI availability in real-time
+### Socket Events
+| Event | Direction | Payload |
+|---|---|---|
+| `getOnlineUsers` | server → all | array of online user ids |
+| `newMessage` | server → receiver | message |
+| `typing` | client → server → receiver | `{ to, isTyping }` / `{ from, isTyping }` |
+| `messagesSeen` | server → sender | `{ by }` |
+| `ai:chunk` | server → user | `{ requestId, delta }` |
+| `aiStatusChanged` | server → all | `true` / `false` |
 
 **Note:**
 - Protected endpoints require `Authorization: Bearer <token>` header.
@@ -150,7 +183,7 @@ chat-app/
    cd backend
    npm install
    ```
-2. **Create environment file**
+2. **Create environment file** (`backend/.env`, see `.env.example`)
    ```powershell
    # Server Configuration
    PORT=5000
@@ -159,7 +192,7 @@ chat-app/
    # Database
    MONGODB_URI=mongodb://localhost:27017
    
-   # JWT Configuration
+   # JWT Configuration (the two secrets must be different)
    JWT_SECRET_KEY=your-access-token-secret
    JWT_REFRESH_SECRET_KEY=your-refresh-token-secret
    ACCESS_TOKEN_EXPIRY=15m
@@ -172,15 +205,17 @@ chat-app/
    
    # AI Configuration
    GROQ_API_KEY=your-groq-api-key
-   AI_ASSISTANT_ID=ai-assistant-unique-id
+   GROQ_MODEL=openai/gpt-oss-20b
+   AI_ASSISTANT_ID=ai-assistant-user-id
    AI_ENABLED=true
 
    # Admin Configuration
-   ADMIN_ID=admin-unique-id
+   ADMIN_ID=admin-user-id
    ```
 3. **Start the backend server**
    ```powershell
-   npm start
+   npm run dev     # restarts on file changes
+   npm start       # plain start
    ```
 
 ### Frontend Setup
@@ -190,14 +225,14 @@ chat-app/
    cd frontend
    npm install
    ```
-2. **Create environment file**
+2. **Create environment file** (`frontend/.env`)
    ```powershell
    # Backend Connection
    VITE_BACKEND_URL='http://localhost:5000'
    
    # User IDs
-   VITE_ADMIN_ID=admin-unique-id
-   VITE_AI_ASSISTANT_ID=ai-assistant-unique-id
+   VITE_ADMIN_ID=admin-user-id
+   VITE_AI_ASSISTANT_ID=ai-assistant-user-id
    
    # Feature Flags
    VITE_AI_ENABLED=true
@@ -206,6 +241,23 @@ chat-app/
    ```powershell
    npm run dev
    ```
+4. **After adding a new `fi fi-…` icon**
+   ```powershell
+   npm run icons
+   ```
+
+## 🧪 Testing
+
+```powershell
+cd backend
+npm test
+```
+
+33 tests cover auth, token rotation, validation, uploads, pagination, rate limiting, socket delivery, presence, typing and read receipts. They run against an in-memory MongoDB, so no database setup is needed. The same tests run on every push through GitHub Actions, together with the frontend lint and build.
+
+## 📦 Versioning
+
+The project follows [Semantic Versioning](https://semver.org/). Every release is tagged (`v4.6.0`, …) and listed in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## 🤝 Contributing
 
@@ -229,10 +281,3 @@ This project is licensed under the ISC License.
 ---
 
 **Built with ❤️ by [the-avc](https://github.com/the-avc)**
-
-## 📚 Additional Documentation
-For detailed implementation notes, see:
-- [`multerchat.md`](multerchat.md) - File upload implementation details
-- [`socketchat.md`](socketchat.md) - Socket.IO authentication guide
- - [`tokenchat.md`](tokenchat.md) - Token refresh and auth flow
-

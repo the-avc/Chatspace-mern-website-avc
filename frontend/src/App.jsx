@@ -25,6 +25,9 @@ const App = () => {
   };
 
   const currentColor = pageColors[location.pathname] || '#5227FF';
+  //no animated background if user prefers reduced motion
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const staticBg = <div className='w-full h-full' style={{ background: `radial-gradient(circle at 30% 20%, ${currentColor}55, #000 70%)` }} />;
 
   return (
     <>
@@ -32,14 +35,19 @@ const App = () => {
       <Suspense fallback={<div className="min-h-screen bg-black text-white flex items-center justify-center">Loading…</div>}>
         <div className='relative min-h-[100dvh] overflow-hidden'>
           <div className='inset-0 z-0 absolute'>
-            <Silk
-              key={location.pathname} //key is used to remount the component on route change
-              speed={2.2}
-              scale={1}
-              color={currentColor}
-              noiseIntensity={1.0}
-              rotation={0.0}
-            />
+            {/* own Suspense so pages don't wait for the three.js chunk */}
+            {reduceMotion ? staticBg : (
+              <Suspense fallback={staticBg}>
+                <Silk
+                  key={location.pathname} //key is used to remount the component on route change
+                  speed={2.2}
+                  scale={1}
+                  color={currentColor}
+                  noiseIntensity={1.0}
+                  rotation={0.0}
+                />
+              </Suspense>
+            )}
           </div>
 
           <div className='fixed top-2 left-2 z-50 text-white/20 text-fluid-xs font-mono pointer-events-none'>
