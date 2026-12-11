@@ -1,7 +1,7 @@
 import { createContext, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { io } from "socket.io-client";
-import axiosInstance, { setAccessToken, getAccessToken, setTokenRefreshFailCallback } from "../src/lib/axiosInstance";
+import axiosInstance, { setAccessToken, getAccessToken, setTokenRefreshFailCallback, refreshSession } from "../src/lib/axiosInstance";
 
 const backendURL = import.meta.env.VITE_BACKEND_URL;
 
@@ -16,22 +16,17 @@ export const AuthProvider = ({ children }) => {
 
     //when token refresh fails => re-route
     const handleTokenRefreshFail = () => {
-        // console.log("Token refresh failed - starting cleanup");
-        // console.log("Socket connected:", socket?.connected);
         setAuthUser(null);
         setAccessToken(null);
         const s = socketRef.current;
-        if (s?.connected) {
-            try {
-                s.disconnect();
-            } catch (err) {
-                console.error("Error disconnecting socket:", err);
-            }
+        if (s) {
+            s.removeAllListeners();
+            s.disconnect();
         }
-        // if (socket && socket?.connected) socket.disconnect();
+        socketRef.current = null;
         setSocket(null);
         setOnlineUsers([]);
-        // console.log("Cleanup completed");
+        toast.error("Session expired, please login again", { id: "session-expired" });
     }
 
     useEffect(() => {
@@ -44,17 +39,12 @@ export const AuthProvider = ({ children }) => {
     //check if user is authenticated and set user data and connect to socket
     const checkAuth = async () => {
         try {
-            const { data } = await axiosInstance.post("/api/auth/refresh-token");
-            if (data?.success) {
-                setAccessToken(data.token);
-                setAuthUser(data.userData);
-                connectSocket(data.userData);
-            } else {
-                setAccessToken(null);
-                setAuthUser(null);
-            }
-        } catch (error) {
-            console.error("Auth check failed:", error);
+            // Restores the session from the httpOnly refresh cookie (no token in localStorage)
+            const data = await refreshSession();
+            setAuthUser(data.userData);
+            connectSocket(data.userData);
+        } catch {
+            // No valid session cookie: user simply isn't logged in
             setAccessToken(null);
             setAuthUser(null);
         } finally {
@@ -78,7 +68,7 @@ export const AuthProvider = ({ children }) => {
             }
         } catch (error) {
             const errorMessage = error.response?.data?.message || error.message || "An error occurred";
-            toast.error("Login failed");
+            toast.error(errorMessage);
             return { success: false, message: errorMessage };
         }
     }
@@ -91,19 +81,14 @@ export const AuthProvider = ({ children }) => {
             console.error("Logout error:", error);
         }
         const s = socketRef.current;
-        if (s?.connected) {
-            try {
-                s.disconnect();
-            }
-            catch (err) {
-                console.error("Error disconnecting socket:", err);
-            }
+        if (s) {
+            s.removeAllListeners();
+            s.disconnect();
         }
         socketRef.current = null;
         setAuthUser(null);
         setOnlineUsers([]);
         setAccessToken(null);
-        // if (socket && socket?.connected) socket.disconnect();
         setSocket(null);
         toast.success("Logged out successfully");
     }
@@ -144,15 +129,10 @@ export const AuthProvider = ({ children }) => {
         }
 
         const newSocket = io(backendURL, { // this creates a new socket connection for the user to the backend
-            // Send JWT token for secure authentication
-            auth: {
-                token: token
-            },
-            // Keep userId in query for backward compatibility (optional)
-            query: {
-                userId: userData._id
-            },
+            // A function, so every (re)connect sends the *current* access token, not the one from login time
+            auth: (cb) => cb({ token: getAccessToken() }),
         });
+        let authRetried = false;
         newSocket.connect();
         socketRef.current = newSocket;
         setSocket(newSocket);
@@ -173,18 +153,27 @@ export const AuthProvider = ({ children }) => {
             }
         });
 
-        newSocket.on('connect_error', (err) => { // Log connection errors
-            console.error('Socket connection failed:', err.message);
-            // Handle authentication errors specifically
-            if (err.message.includes('Authentication error')) {
-                console.error('Socket authentication failed - token may be invalid or expired');
-                // force logout on auth failure
-                logout();
+        newSocket.on('connect_error', async (err) => {
+            if (!err.message.includes('Authentication error')) {
+                console.error('Socket connection failed:', err.message);
+                return; // network problem: socket.io keeps retrying on its own
             }
+            // Access token expired while the socket was disconnected: refresh once, then reconnect
+            if (!authRetried) {
+                authRetried = true;
+                try {
+                    await refreshSession();
+                    newSocket.connect();
+                    return;
+                } catch {
+                    // fall through to session-expired handling
+                }
+            }
+            handleTokenRefreshFail();
         });
 
         newSocket.on('connect', () => {
-            console.log('Socket connected successfully');
+            authRetried = false;
         });
 
         newSocket.on('disconnect', (reason) => {

@@ -4,16 +4,19 @@ const UserSchema = new mongoose.Schema({
     fullName: {
         type: String,
         required: true,
+        trim: true,
     },
     email: {
         type: String,
         required: true,
+        unique: true,
+        lowercase: true,
+        trim: true,
     },
     password: {
         type: String,
         required: true,
         select: false,
-        minlength: [8, "Password must be at least 8 characters long"],
     },
     profilePic: {
         type: String,
@@ -23,11 +26,14 @@ const UserSchema = new mongoose.Schema({
         type: String,
         default: "Hey there! I am using Chatspace.",
     },
-    refreshToken:{
+    refreshToken: {
         type: String,
         select: false,
         default: null,
-    }
-}, { strict: false }, { timestamps: true });
+    },
+    // Admin switches (only set on the admin / AI assistant documents)
+    uploadsEnabled: { type: Boolean },
+    enabled: { type: Boolean },
+}, { timestamps: true });
 
 export const User = mongoose.model("User", UserSchema);

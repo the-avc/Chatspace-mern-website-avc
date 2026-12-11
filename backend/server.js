@@ -1,7 +1,8 @@
+import 'dotenv/config'; // must be first so every module sees the env vars
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import http from 'http';
+import helmet from 'helmet';
 import { connectDB } from './lib/db.js';
 import { verifySocket } from './middlewares/auth.js';
 import userRouter from './routes/user-routes.js';
@@ -11,22 +12,35 @@ import { Server } from 'socket.io';
 import { loadAiEnabled } from './controllers/ai-controllers.js';
 import cookieParser from 'cookie-parser';
 
-dotenv.config();
+// Fail fast with a clear message instead of crashing later on the first login
+const requiredEnv = ['MONGODB_URI', 'JWT_SECRET_KEY', 'JWT_REFRESH_SECRET_KEY'];
+const missingEnv = requiredEnv.filter((key) => !process.env[key]);
+if (missingEnv.length) {
+    console.error(`Missing required env variables: ${missingEnv.join(', ')}`);
+    process.exit(1);
+}
+if (process.env.JWT_SECRET_KEY === process.env.JWT_REFRESH_SECRET_KEY) {
+    console.error('JWT_SECRET_KEY and JWT_REFRESH_SECRET_KEY must be different');
+    process.exit(1);
+}
 
 const app = express();
 const server = http.createServer(app);
 const PORT = process.env.PORT || 5000;
+const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 
 //init socket
 export const io = new Server(server, {
     cors: {
-        origin: process.env.FRONTEND_URL || "http://localhost:5173",
+        origin: FRONTEND_URL,
         credentials: true,
         methods: ["GET", "POST", "PATCH"]
     }
 });
-//store online users
-export const userSocketMap = new Map(); //key:userId value:socketId
+
+// userId -> number of open connections (a user can have several tabs/devices)
+const onlineUsers = new Map();
+const broadcastOnlineUsers = () => io.emit("getOnlineUsers", Array.from(onlineUsers.keys()));
 
 // Use socket authentication middleware
 io.use(verifySocket);
@@ -34,33 +48,31 @@ io.use(verifySocket);
 io.on("connection", (socket) => {
     // Use verified userId from authentication middleware
     const userId = socket.userId;
-    console.log(`User connected: ${socket.user.fullName} (${userId})`);
 
-    if (userId) {
-        userSocketMap.set(userId, socket.id);
-        //emit event to all connected users (convert Map keys to array)
-        io.emit("getOnlineUsers", Array.from(userSocketMap.keys()));
-    }
-
+    // Each user gets a room named after their id; emitting to it reaches all their tabs
+    socket.join(userId);
+    onlineUsers.set(userId, (onlineUsers.get(userId) || 0) + 1);
+    broadcastOnlineUsers();
 
     socket.on("disconnect", () => {
-        console.log(`User disconnected: ${socket.user.fullName} (${userId})`);
-        if (userId) {
-            userSocketMap.delete(userId);
-            //emit event to all connected users (convert Map keys to array)
-            io.emit("getOnlineUsers", Array.from(userSocketMap.keys()));
+        const remaining = (onlineUsers.get(userId) || 1) - 1;
+        if (remaining <= 0) {
+            onlineUsers.delete(userId);
+        } else {
+            onlineUsers.set(userId, remaining);
         }
-
+        broadcastOnlineUsers();
     });
 });
 
 
 //middlewares
+app.use(helmet());
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(cookieParser());
 app.use(cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    origin: FRONTEND_URL,
     credentials: true
 }));
 
@@ -68,6 +80,21 @@ app.use("/api/status", (req, res) => res.send("Server is running"));
 app.use("/api/auth", userRouter);
 app.use("/api/messages", messageRouter);
 app.use("/api/ai", aiRouter);
+
+// Unknown API routes -> JSON 404
+app.use((req, res) => {
+    res.status(404).json({ success: false, message: "Route not found" });
+});
+
+// Last-resort error handler: always JSON, never leaks stack traces
+app.use((err, req, res, next) => {
+    const status = err.status || err.statusCode || 500;
+    if (status >= 500) console.error("Unhandled error:", err);
+    res.status(status).json({
+        success: false,
+        message: status < 500 && err.expose ? err.message : "Internal server error",
+    });
+});
 
 connectDB();
 loadAiEnabled(); // Load AI enabled status on server start

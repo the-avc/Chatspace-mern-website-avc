@@ -13,12 +13,13 @@ export const AiProvider = ({ children }) => {
     useEffect(() => {
         if (!socket) return;
         //listen for aiStatus event from server
-        socket.on('aiStatusChanged', (status) => {
+        const handleAiStatus = (status) => {
             setAiEnabled(status);
             toast.success(`AI is now ${status ? 'enabled' : 'disabled'}`);
-        })
+        };
+        socket.on('aiStatusChanged', handleAiStatus);
         return () => {
-            socket.off('aiStatus');
+            socket.off('aiStatusChanged', handleAiStatus);
         }
     }, [socket]);
     //function to toggle aiEnabled state on server

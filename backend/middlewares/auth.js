@@ -30,8 +30,8 @@ export const verifyToken = async (req, res, next) => {
 
 export const verifySocket = async (socket, next) => {
     try {
-        // Get token from auth payload (preferred) or query params
-        const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+        // Token only from the auth payload (query strings end up in server/proxy logs)
+        const token = socket.handshake.auth?.token;
 
         if (!token) {
             console.log("Socket connection rejected: No token provided");
@@ -54,10 +54,12 @@ export const verifySocket = async (socket, next) => {
 
         socket.userId = user._id.toString();
         socket.user = user;
-        console.log(`Socket authenticated for user: ${user.fullName} (${user._id})`);
         next();
     } catch (error) {
-        console.log("Socket authentication error:", error.message);
+        // Expired tokens are normal (client refreshes and reconnects), so don't log them as errors
+        if (error.name !== "TokenExpiredError") {
+            console.log("Socket authentication error:", error.message);
+        }
         next(new Error("Authentication error: " + error.message));
     }
 }

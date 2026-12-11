@@ -3,6 +3,11 @@ import { Message } from "../models/message-model.js";
 import { User } from "../models/user-model.js";
 import { io } from "../server.js";
 
+const MAX_PROMPT_LENGTH = 2000;
+// Model is chosen by the server only (clients can't switch to a pricier model)
+const AI_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
+const SYSTEM_PROMPT = "You are Alison A.I., a helpful assistant created by Mr. AVC for the Chatspace app.";
+
 // Initial load from env variable (env vars are strings)
 let aiEnabled = String(process.env.AI_ENABLED || '').toLowerCase() === 'true';
 export async function loadAiEnabled() {
@@ -16,89 +21,54 @@ export async function loadAiEnabled() {
 	}
 }
 
+let groqClient = null;
+const getGroq = () => (groqClient ??= new Groq({ apiKey: process.env.GROQ_API_KEY }));
+
 // Simple AI chat completion controller
 export const chatWithAI = async (req, res) => {
 	try {
-		const { messages: incomingMessages, model, prompt } = req.body || {}; //message and prompt are different it means that message is an array of objects and prompt is a string
-		const userId = req.user._id; // Current user ID
+		const userId = req.user._id;
+		// Only a plain prompt string is accepted: the system prompt and model stay server-side
+		const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
 
-		// Check if AI service is enabled
 		if (!aiEnabled) {
-			console.log("AI service is disabled by AVC");
 			return res.status(503).json({ success: false, message: "AI service is currently disabled" });
 		}
-
-		if (!process.env.GROQ_API_KEY) {
-			return res.status(500).json({ success: false, message: "GROQ_API_KEY not configured" });
+		if (!process.env.GROQ_API_KEY || !process.env.AI_ASSISTANT_ID) {
+			return res.status(500).json({ success: false, message: "AI is not configured on the server" });
+		}
+		if (!prompt) {
+			return res.status(400).json({ success: false, message: "prompt is required" });
+		}
+		if (prompt.length > MAX_PROMPT_LENGTH) {
+			return res.status(400).json({ success: false, message: `Prompt must be ${MAX_PROMPT_LENGTH} characters or less` });
 		}
 
-		let messages = incomingMessages;
-		if ((!Array.isArray(messages) || messages.length === 0) && typeof prompt === "string" && prompt.trim().length > 0) {
-			messages = [
-				{ role: "system", content: "You are a Alison A.I. created by Mr.AVC for assistance" }, //this is used for context so that AI knows who it is
+		const response = await getGroq().chat.completions.create({
+			model: AI_MODEL,
+			messages: [
+				{ role: "system", content: SYSTEM_PROMPT },
 				{ role: "user", content: prompt }
-			];
-		}
-
-		if (!Array.isArray(messages) || messages.length === 0) {
-			return res.status(400).json({ success: false, message: "messages array is required" });
-		}
-
-		// Find or create AI assistant user
-		// let aiAssistant = await User.findOne({ _id: process.env.AI_ASSISTANT_ID });
-		// if (!aiAssistant) {
-		// 	// Create AI assistant user if it doesn't exist
-		// 	aiAssistant = new User({
-		// 		_id: process.env.AI_ASSISTANT_ID,
-		// 		fullName: 'AI Assistant',
-		// 		email: 'ai@assistant.com',
-		// 		password: 'dummy-password', // Won't be used for login
-		// 		profilePic: 'https://res.cloudinary.com/dsx8vik1u/image/upload/v1754050250/cld-sample.jpg'
-		// 	});
-		// 	await aiAssistant.save();
-		// }
-
-		// Save user message to database
-		const userMessage = new Message({
-			senderId: userId,
-			receiverId: process.env.AI_ASSISTANT_ID,
-			text: prompt,
-			seen: true // AI messages immediately "seen"
-		});
-		await userMessage.save();
-
-		// Get AI response
-		const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-		const response = await groq.chat.completions.create({
-			model: model || "llama-3.1-8b-instant",
-			messages,
+			],
 			temperature: 0.3
 		});
+		const aiReply = response?.choices?.[0]?.message?.content || "Sorry, I couldn't generate a response.";
 
-		const choice = response?.choices?.[0];
-		const aiReply = choice?.message?.content || "Sorry, I couldn't generate a response.";
-
-		// Save AI response to database
-		const aiMessage = new Message({
-			senderId: process.env.AI_ASSISTANT_ID,
-			receiverId: userId,
-			text: aiReply,
-			seen: true
-		});
-		await aiMessage.save();
-
-		// Note: Not emitting socket events for AI messages since frontend handles them directly
+		// Save both messages only after the AI answered, so failed calls leave no orphan message
+		const [userMessage, aiMessage] = await Message.create([
+			{ senderId: userId, receiverId: process.env.AI_ASSISTANT_ID, text: prompt, seen: true },
+			{ senderId: process.env.AI_ASSISTANT_ID, receiverId: userId, text: aiReply, seen: true },
+		], { ordered: true });
 
 		return res.status(200).json({
 			success: true,
-			message: choice?.message || null,
 			content: aiReply,
 			userMessage,
 			aiMessage
 		});
 	} catch (error) {
-		console.log("AI chat error:", error);
-		return res.status(500).json({ success: false, message: "Internal server error" });
+		console.log("AI chat error:", error?.message || error);
+		return res.status(502).json({ success: false, message: "AI service error, please try again" });
 	}
 };
 
@@ -121,11 +91,7 @@ export const toggleAiStatus = async (req, res) => {
 
 		aiEnabled = enabled;
 		await User.findByIdAndUpdate(process.env.AI_ASSISTANT_ID, { enabled });
-		try {
-			io.emit("aiStatusChanged", aiEnabled);
-		} catch (error) {
-			console.error("Socket aiStatus error:", error);
-		}
+		io.emit("aiStatusChanged", aiEnabled);
 		return res.json({ success: true, enabled });
 	} catch (error) {
 		console.error("AI toggle error:", error);
@@ -134,9 +100,5 @@ export const toggleAiStatus = async (req, res) => {
 };
 
 export const getAiStatus = (req, res) => {
-	try {
-		return res.json({ success: true, enabled: aiEnabled });
-	} catch (err) {
-		return res.status(500).json({ success: false, message: 'ai status error' });
-	}
+	return res.json({ success: true, enabled: aiEnabled });
 };

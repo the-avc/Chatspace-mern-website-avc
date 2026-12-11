@@ -10,39 +10,61 @@ if (!fs.existsSync(tempDir)) {
   fs.mkdirSync(tempDir, { recursive: true });
 }
 
-// Configure storage
+// Configure storage (files go to temp dir, then get uploaded to Cloudinary and deleted)
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    cb(null, tempDir); // use /tmp on Vercel
+    cb(null, tempDir);
   },
   filename: function (req, file, cb) {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
     cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
   }
-}); // Store files in memory for direct upload to cloudinary
+});
 
-// File filter function
+// Only common raster formats (SVG is excluded: it can carry scripts)
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+// Runs only when a file is actually attached, so text-only requests are never blocked
 const fileFilter = (req, file, cb) => {
-    if(req.uploadsEnabled === false) {
-        return cb(new Error('Image uploads are disabled by AVC'), false);
+    if (req.uploadsEnabled === false) {
+        const err = new Error('Image uploads are disabled by admin');
+        err.status = 403;
+        return cb(err, false);
     }
-    // Check if file is an image
-    if (file.mimetype.startsWith('image/')) {
+    if (ALLOWED_TYPES.includes(file.mimetype)) {
         cb(null, true);
     } else {
-        cb(new Error('Only image files are allowed!'), false);
+        const err = new Error('Only JPG, PNG, WEBP or GIF images are allowed');
+        err.status = 400;
+        cb(err, false);
     }
 };
 
-// Configure multer
 const upload = multer({
     storage,
     fileFilter,
     limits: {
         fileSize: 5 * 1024 * 1024, // 5MB limit
+        files: 1,
     }
 });
 
+// Wraps upload.single() so multer errors come back as JSON instead of an HTML error page
+export const uploadImage = (fieldName) => (req, res, next) => {
+    upload.single(fieldName)(req, res, (err) => {
+        if (!err) return next();
+        let status = err.status || 400;
+        let message = err.message;
+        if (err.code === 'LIMIT_FILE_SIZE') {
+            status = 413;
+            message = 'Image must be 5MB or smaller';
+        }
+        return res.status(status).json({ success: false, message });
+    });
+};
+
+// Reads the admin's upload switch. Only sets a flag: the fileFilter above enforces it
+// when a file is present, so text messages / profile edits still work when uploads are off.
 export async function checkUploadEnabled(req, res, next) {
     try {
         const adminId = process.env.ADMIN_ID;
@@ -51,17 +73,11 @@ export async function checkUploadEnabled(req, res, next) {
             return next();
         }
         const adminUser = await User.findById(adminId).select('uploadsEnabled').lean();
-        req.uploadsEnabled = adminUser ? adminUser.uploadsEnabled : false;
-        if (!req.uploadsEnabled) {
-            console.log("Uploads are disabled by admin");
-            return res.status(403).json({ success: false, message: "Image uploads are disabled by admin" });
-        }
+        req.uploadsEnabled = adminUser?.uploadsEnabled === true;
         next();
     } catch (error) {
         console.error("Error checking upload status:", error);
         req.uploadsEnabled = false;
-        return res.status(500).json({ success: false, message: "Internal server error" });
+        next();
     }
 }
-
-export default upload;

@@ -14,7 +14,7 @@ const ProfilePage = React.lazy(() => import('./pages/ProfilePage'));
 const Silk = React.lazy(() => import('./components/Silk/Silk'));
 
 const App = () => {
-  const { authUser } = useContext(AuthContext);
+  const { authUser, loading } = useContext(AuthContext);
   const location = useLocation(); //is used to get the current route
 
   // Page colors mapping
@@ -47,12 +47,17 @@ const App = () => {
           </div>
 
           <Toaster />
-          <Routes>
-            <Route path='/' element={authUser ? <HomePage /> : <Navigate to="/login" />} />
-            <Route path='/login' element={!authUser ? <LoginPage /> : <Navigate to="/" />} />
-            <Route path='/profile' element={authUser ? <ProfilePage /> : <Navigate to="/login" />} />
-            <Route path='/*' element={authUser ? <Navigate to="/" /> : <Navigate to="/login" />} />
-          </Routes>
+          {/* Wait for the session check so a page refresh doesn't bounce through /login */}
+          {loading ? (
+            <div className='relative min-h-[100dvh] flex items-center justify-center text-white/70'>Loading…</div>
+          ) : (
+            <Routes>
+              <Route path='/' element={authUser ? <HomePage /> : <Navigate to="/login" />} />
+              <Route path='/login' element={!authUser ? <LoginPage /> : <Navigate to="/" />} />
+              <Route path='/profile' element={authUser ? <ProfilePage /> : <Navigate to="/login" />} />
+              <Route path='/*' element={authUser ? <Navigate to="/" /> : <Navigate to="/login" />} />
+            </Routes>
+          )}
 
           <div className='absolute bottom-2 font-mono right-4 text-white/25 text-fluid-xs pointer-events-none'>
             © 2025 Chatspace v4.1 All rights reserved.

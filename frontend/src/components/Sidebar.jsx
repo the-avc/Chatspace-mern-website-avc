@@ -108,13 +108,13 @@ const Sidebar = () => {
                 )}
 
                 {/*-------------------users--------------------------------------------------------- */}
-                {filteredUsers.map((user, index) => (
+                {filteredUsers.map((user) => (
                     <div
                         onClick={() => {
                             setSelectedUser(user);
                             setUnseenMessages(prev => ({ ...prev, [user._id]: 0 }));
                         }}
-                        key={index}
+                        key={user._id}
                         className={`relative flex items-center gap-2 p-2 mx-2 my-0.5 rounded-lg cursor-pointer hover:bg-gray-700/30 transition-all duration-200 ${selectedUser?._id === user._id ? "bg-blue-500/20 border-l-4 border-blue-500" : ""
                             }`}
                     >

@@ -62,7 +62,7 @@ const ProfilePage = () => {
             <input
               type="file"
               id="avatar"
-              accept=".image/jpeg,.image/png,.image/jpg,.image/webp"
+              accept="image/jpeg,image/png,image/webp,image/gif"
               hidden
               onChange={(e) => {
                 setSelectedImage(e.target.files[0]);

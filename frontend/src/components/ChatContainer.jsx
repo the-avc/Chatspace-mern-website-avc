@@ -160,7 +160,7 @@ const ChatContainer = () => {
         {messages.map((msg, index) => {
           const isCurrentUser = msg.senderId === authUser._id;
           return (
-            <div key={index} className={`flex gap-2 ${isCurrentUser ? 'justify-end' : 'justify-start'}`}>
+            <div key={msg._id || index} className={`flex gap-2 ${isCurrentUser ? 'justify-end' : 'justify-start'}`}>
               {/* Profile picture for received messages */}
               {!isCurrentUser && (
                 <img
@@ -214,7 +214,7 @@ const ChatContainer = () => {
               e.key === "Enter" && handleSendMessage(e);
             }}
           />
-          <input type="file" id="image" accept='image/png, image/jpeg' hidden
+          <input type="file" id="image" accept='image/png, image/jpeg, image/webp, image/gif' hidden
             disabled={selectedUser._id === import.meta.env.VITE_AI_ASSISTANT_ID}
             onChange={(e) => handleSendImage(e)}
           />
@@ -226,7 +226,7 @@ const ChatContainer = () => {
               }
             }
             }>
-            <i className={`fi fi-rr-add-image text-lg ${selectedUser._id === '68dbf6866eb3084437c9da9c' ? 'text-gray-500 cursor-not-allowed' : 'text-white cursor-pointer'}`}></i>
+            <i className={`fi fi-rr-add-image text-lg ${selectedUser._id === import.meta.env.VITE_AI_ASSISTANT_ID ? 'text-gray-500 cursor-not-allowed' : 'text-white cursor-pointer'}`}></i>
           </label>
 
         </div>
