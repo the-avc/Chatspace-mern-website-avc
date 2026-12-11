@@ -4,6 +4,14 @@ All notable changes to ChatSpace are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/):
 `MAJOR` for breaking changes, `MINOR` for new features, `PATCH` for fixes.
 
+## [4.7.0] - 2026-12-11
+
+### Changed
+- Backend moved from Vercel functions to a Render web service: one long-running server, so
+  Socket.IO rooms, online presence, typing, read receipts and AI streaming work reliably.
+- Frontend `/api` rewrite now points to the Render backend; `backend/vercel.json` removed.
+- README deployment section updated (hosting, env, free-tier sleep note).
+
 ## [4.6.1] - 2026-12-11
 
 ### Fixed
@@ -127,6 +135,7 @@ Original release: real-time 1:1 chat (React, Express, Socket.IO, MongoDB), JWT a
 Cloudinary image messages, Groq-powered AI assistant with admin on/off switch,
 animated backgrounds.
 
+[4.7.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.6.1...v4.7.0
 [4.6.1]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.6.0...v4.6.1
 [4.6.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.5.0...v4.6.0
 [4.5.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.4.0...v4.5.0

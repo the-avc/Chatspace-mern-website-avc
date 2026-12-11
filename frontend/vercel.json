@@ -2,7 +2,7 @@
     "rewrites":[
         {
             "source":"/api/:path*",
-            "destination":"https://chatspace-backend-avc.vercel.app/api/:path*"
+            "destination":"https://chatsapce-backend-avc.onrender.com/api/:path*"
         },
         {
             "source":"/(.*)",

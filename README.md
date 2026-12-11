@@ -29,6 +29,7 @@ A full-featured real-time chat application built with the MERN stack, featuring 
 - **File Upload**: Multer + Cloudinary
 - **AI Integration**: Groq SDK (`openai/gpt-oss-20b`, configurable)
 - **Testing & CI**: Vitest + Supertest + mongodb-memory-server (34 tests), GitHub Actions
+- **Deployment**: Vercel (frontend) + Render (backend)
 
 ## 🏗️ Architecture
 
@@ -252,11 +253,17 @@ chat-app/
 
 ## 🚀 Deployment
 
-Live at **https://chatspace-avc.vercel.app**. Frontend and backend are separate Vercel projects that redeploy on every push.
+Live at **https://chatspace-avc.vercel.app**. Both parts redeploy on every push to `main`.
+
+| Part | Host | Why |
+|---|---|---|
+| Frontend | Vercel | Static React build + `/api` rewrite |
+| Backend | Render (web service, root `backend`, `npm ci --omit=dev`, `npm start`) | One long-running server, needed for Socket.IO rooms, presence and streaming |
 
 - The frontend's `vercel.json` rewrites `/api/*` to the backend, so API calls are same-site and the httpOnly refresh cookie works (in development, Vite's proxy does the same).
 - Socket.IO connects directly to `VITE_BACKEND_URL` and authenticates with the access token.
-- Backend env must include `FRONTEND_URL` (CORS) and both JWT secrets; on Vercel the server trusts the proxy's `X-Forwarded-For` for rate limiting.
+- Backend env must include `FRONTEND_URL` (CORS), both JWT secrets and `NODE_ENV=production`; health check path is `/api/status`.
+- The backend runs on Render's free tier, so after ~15 minutes without traffic it sleeps and the first request can take up to a minute.
 
 ## 🧪 Testing
 
