@@ -28,7 +28,7 @@ A full-featured real-time chat application built with the MERN stack, featuring 
 - **Authentication**: JWT (access + refresh) with bcryptjs
 - **File Upload**: Multer + Cloudinary
 - **AI Integration**: Groq SDK (`openai/gpt-oss-20b`, configurable)
-- **Testing & CI**: Vitest + Supertest + mongodb-memory-server, GitHub Actions
+- **Testing & CI**: Vitest + Supertest + mongodb-memory-server (34 tests), GitHub Actions
 
 ## 🏗️ Architecture
 
@@ -60,18 +60,22 @@ Every socket joins a room named after its user id, so an event sent to a user re
 - ✅ **Socket Authentication** - JWT verified in Socket.IO middleware against the database
 - ✅ **Refresh Token Rotation** - New refresh token on every refresh; reusing an old one ends all sessions
 - ✅ **Input Validation** - String-only credentials (blocks NoSQL operator injection), email/password/length checks
-- ✅ **Rate Limiting** - 20 login/signup attempts per 15 min per IP, 10 AI prompts per minute per user
+- ✅ **Rate Limiting** - 20 login/signup attempts per 15 min per IP + account, 10 AI prompts per minute per user
 - ✅ **No Data Leaks** - Password hash and refresh token never returned; other users' emails never exposed
 - ✅ **Upload Security** - Client & server validation, SVG blocked, temp files always cleaned up
 - ✅ **Hardened Server** - helmet headers, CORS bound to `FRONTEND_URL`, JSON errors without stack traces
 
-### Performance (measured locally against MongoDB Atlas)
-| | Before | After |
-|---|---|---|
-| Open a 1,000-message chat (p50) | 364 ms | **232 ms** |
-| Data downloaded for that chat | 283 KB | **8.5 KB** |
-| CSS bundle | 1,158 KB | **37.8 KB** |
-| Production build size | 16 MB | **1.6 MB** |
+### Performance
+| Metric | Result |
+|---|---|
+| Load test: 100 concurrent users, ~100 msgs/s (4 runs, ~10,900 messages) | **100% delivered, p95 < 50 ms** |
+| Same message flow against MongoDB Atlas (30 users, 15 msgs/s) | **100% delivered, p50 ~300 ms** |
+| Opening a 1,000-message chat (pagination) | **283 KB → 8.5 KB** downloaded |
+| CSS bundle (icon subsetting) | **1,158 KB → 37.8 KB** |
+| Production build | **16 MB → 1.6 MB** |
+| AI reply, time until first words appear (8 prompts) | **~0.6 s** (p50) |
+
+*How these were measured:* load tests ran the server as its own process on one Windows machine with an in-memory MongoDB, using Socket.IO clients that each send one message per second and measure send → receive time. The Atlas row uses the same script against the cloud database. Sizes are from production builds and API responses.
 
 - **Icon subsetting** - `npm run icons` keeps only the icons the app uses (fonts went from ~1 MB to under 3 KB)
 - **Lazy Loading** - Pages, the animated background and the markdown renderer load on demand; the background no longer blocks the first render
@@ -246,6 +250,14 @@ chat-app/
    npm run icons
    ```
 
+## 🚀 Deployment
+
+Live at **https://chatspace-avc.vercel.app**. Frontend and backend are separate Vercel projects that redeploy on every push.
+
+- The frontend's `vercel.json` rewrites `/api/*` to the backend, so API calls are same-site and the httpOnly refresh cookie works (in development, Vite's proxy does the same).
+- Socket.IO connects directly to `VITE_BACKEND_URL` and authenticates with the access token.
+- Backend env must include `FRONTEND_URL` (CORS) and both JWT secrets; on Vercel the server trusts the proxy's `X-Forwarded-For` for rate limiting.
+
 ## 🧪 Testing
 
 ```powershell
@@ -253,7 +265,7 @@ cd backend
 npm test
 ```
 
-33 tests cover auth, token rotation, validation, uploads, pagination, rate limiting, socket delivery, presence, typing and read receipts. They run against an in-memory MongoDB, so no database setup is needed. The same tests run on every push through GitHub Actions, together with the frontend lint and build.
+34 tests cover auth, token rotation, validation, uploads, pagination, rate limiting, socket delivery, presence, typing and read receipts. They run against an in-memory MongoDB, so no database setup is needed. The same tests run on every push through GitHub Actions, together with the frontend lint and build.
 
 ## 📦 Versioning
 

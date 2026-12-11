@@ -74,6 +74,9 @@ io.on("connection", (socket) => {
 });
 
 
+//behind vercel/render proxy the real client ip is in x-forwarded-for
+if (process.env.VERCEL || process.env.RENDER) app.set('trust proxy', 1);
+
 //middlewares
 app.use(helmet());
 app.use(express.json({ limit: '2mb' }));
@@ -107,8 +110,8 @@ app.use((err, req, res, next) => {
 connectDB();
 loadAiEnabled(); // Load AI enabled status on server start
 
-//tests start the server themselves
-if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
+//vercel imports the server instead of running it, tests start it themselves
+if (!process.env.VERCEL && process.env.NODE_ENV !== 'test') {
     server.listen(PORT, () => {
         console.log(`Server is running on port ${PORT}`);
     });

@@ -1,10 +1,11 @@
 import axios from "axios";
 
-const backendURL = import.meta.env.VITE_BACKEND_URL;
+//api calls go to the same site (vite proxy in dev, vercel rewrite in prod) so the refresh cookie is first-party
+const apiURL = "";
 
 // Create axios instance
 const axiosInstance = axios.create({
-    baseURL: backendURL,
+    baseURL: apiURL,
     withCredentials: true,
 });
 
@@ -33,7 +34,7 @@ export const refreshSession = () => {
     if (!refreshPromise) {
         //plain axios to skip interceptor
         refreshPromise = axios
-            .post(`${backendURL}/api/auth/refresh-token`, null, { withCredentials: true })
+            .post(`${apiURL}/api/auth/refresh-token`, null, { withCredentials: true })
             .then(({ data }) => {
                 if (!data?.success || !data.token) throw new Error("Refresh failed");
                 setAccessToken(data.token);

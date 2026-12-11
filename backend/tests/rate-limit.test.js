@@ -16,6 +16,11 @@ describe('auth rate limit', () => {
         expect(statuses.slice(0, 20).every((s) => s === 400)).toBe(true);
         expect(statuses[20]).toBe(429);
     });
+
+    it('does not lock out other accounts from the same ip', async () => {
+        const res = await request(app.url).post('/api/auth/login').send({ email: 'someone-else@test.com', password: 'wrongpass' });
+        expect(res.status).toBe(400);
+    });
 });
 
 describe('errors', () => {

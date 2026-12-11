@@ -4,6 +4,20 @@ All notable changes to ChatSpace are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/):
 `MAJOR` for breaking changes, `MINOR` for new features, `PATCH` for fixes.
 
+## [4.6.1] - 2026-12-11
+
+### Fixed
+- Live site: users were logged out on page refresh / after 15 minutes because the refresh cookie was
+  cross-site (`*.vercel.app` frontend and backend are different sites). API calls now go through a
+  same-site `/api` rewrite on Vercel (Vite proxy in development); Socket.IO still connects directly.
+- Live site: every request reached the backend as `127.0.0.1`, so the login rate limit was shared by
+  all users (20 attempts could lock everyone out). The server now trusts Vercel's proxy and the limit is
+  keyed per IP + account.
+
+### Changed
+- Backend runs as a normal long-lived server in production unless it is on Vercel (prepares the move
+  to Render); trusts Render's proxy as well. Requires Node 20+.
+
 ## [4.6.0] - 2026-12-11
 
 ### Added
@@ -113,6 +127,7 @@ Original release: real-time 1:1 chat (React, Express, Socket.IO, MongoDB), JWT a
 Cloudinary image messages, Groq-powered AI assistant with admin on/off switch,
 animated backgrounds.
 
+[4.6.1]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.6.0...v4.6.1
 [4.6.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.5.0...v4.6.0
 [4.5.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.3.0...v4.4.0

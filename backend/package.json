@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "4.6.0",
+  "version": "4.6.1",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -32,5 +32,8 @@
     "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
