@@ -11,7 +11,7 @@ import AiMessage from './AiMessage';
 const AI_ID = import.meta.env.VITE_AI_ASSISTANT_ID;
 
 const ChatContainer = () => {
-  const { messages, selectedUser, setSelectedUser, sendMessage, getMessages, setMessages } = useContext(ChatContext);
+  const { messages, selectedUser, setSelectedUser, sendMessage, getMessages, setMessages, typingUsers, sendTyping } = useContext(ChatContext);
   const { authUser, onlineUsers, axios, socket } = useContext(AuthContext);
   const { aiEnabled, setAiEnabled, handleToggleAi } = useContext(AiContext);
 
@@ -22,6 +22,39 @@ const ChatContainer = () => {
   const isAiChat = selectedUser?._id === AI_ID;
 
   const scrollEnd = useRef(null);
+
+  // --- Typing indicator (outgoing): "start" once, then "stop" after 3s without keystrokes
+  const isTypingRef = useRef(false);
+  const typingStopTimer = useRef(null);
+  const selectedIdRef = useRef(null);
+
+  const stopTyping = () => {
+    clearTimeout(typingStopTimer.current);
+    if (isTypingRef.current) {
+      sendTyping(selectedIdRef.current, false);
+      isTypingRef.current = false;
+    }
+  };
+
+  const handleInputChange = (value) => {
+    setInput(value);
+    if (!selectedUser || isAiChat) return;
+    if (!value.trim()) return stopTyping();
+    if (!isTypingRef.current) {
+      sendTyping(selectedUser._id, true);
+      isTypingRef.current = true;
+    }
+    clearTimeout(typingStopTimer.current);
+    typingStopTimer.current = setTimeout(stopTyping, 3000);
+  };
+
+  // Track the open chat; when it changes (or the component unmounts), stop typing to the old one
+  useEffect(() => {
+    selectedIdRef.current = selectedUser?._id ?? null;
+    return () => stopTyping();
+    // Only re-run when the open chat changes; stopTyping reads refs, so it's never stale
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedUser?._id]);
 
   // Append streamed chunks to the placeholder bubble (ignores chunks from other tabs' requests)
   useEffect(() => {
@@ -94,6 +127,7 @@ const ChatContainer = () => {
       await sendToAi(text);
       return;
     }
+    stopTyping();
     await sendMessage({ text });
     setInput("");
   }
@@ -181,7 +215,11 @@ const ChatContainer = () => {
             {selectedUser.fullName}
             {onlineUsers.includes(selectedUser._id) && <span className='w-2 h-2 rounded-full bg-green-500'></span>}
           </div>
-          <span className='text-fluid-sm text-gray-400 italic'>{selectedUser.bio}</span>
+          {typingUsers[selectedUser._id] ? (
+            <span className='text-fluid-sm text-green-400 italic'>typing…</span>
+          ) : (
+            <span className='text-fluid-sm text-gray-400 italic'>{selectedUser.bio}</span>
+          )}
         </div>
 
 
@@ -236,7 +274,16 @@ const ChatContainer = () => {
                     {msg.text}
                   </div>
                 ))}
-                <p className='text-fluid-xs text-gray-400 mt-1 px-2'>{formatTimestamp(msg.createdAt)}</p>
+                <p className='text-fluid-xs text-gray-400 mt-1 px-2 flex items-center gap-1'>
+                  {formatTimestamp(msg.createdAt)}
+                  {/* Read receipt on our own messages (not in the AI chat, where everything is instantly read) */}
+                  {isCurrentUser && !isAiChat && (
+                    <span className={msg.seen ? 'text-sky-400' : 'text-gray-400'}
+                      title={msg.seen ? 'Seen' : 'Sent'} aria-label={msg.seen ? 'Seen' : 'Sent'}>
+                      {msg.seen ? '✓✓' : '✓'}
+                    </span>
+                  )}
+                </p>
               </div>
 
               {/* Profile picture for sent messages */}
@@ -272,7 +319,7 @@ const ChatContainer = () => {
             placeholder={aiPending && isAiChat ? 'Alison is replying…' : 'Type a message...'}
             disabled={Boolean(aiPending && isAiChat)}
             className='flex-1 text-sm p-3 border-none rounded-lg outline-none text-white placeholder-gray-400'
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => handleInputChange(e.target.value)}
             value={input}
             onKeyDown={(e) => {
               e.key === "Enter" && handleSendMessage(e);

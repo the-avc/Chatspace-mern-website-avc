@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import http from 'http';
 import helmet from 'helmet';
+import mongoose from 'mongoose';
 import { connectDB } from './lib/db.js';
 import { verifySocket } from './middlewares/auth.js';
 import userRouter from './routes/user-routes.js';
@@ -53,6 +54,14 @@ io.on("connection", (socket) => {
     socket.join(userId);
     onlineUsers.set(userId, (onlineUsers.get(userId) || 0) + 1);
     broadcastOnlineUsers();
+
+    // Typing indicator: relay only to the person being typed to. The sender id comes from the
+    // authenticated socket (never from the client), so it can't be spoofed.
+    socket.on("typing", (payload) => {
+        const to = payload?.to;
+        if (typeof to !== "string" || !mongoose.isValidObjectId(to) || to === userId) return;
+        socket.to(to).emit("typing", { from: userId, isTyping: payload.isTyping === true });
+    });
 
     socket.on("disconnect", () => {
         const remaining = (onlineUsers.get(userId) || 1) - 1;

@@ -48,13 +48,17 @@ export const getAllMessages = async (req, res) => {
             })
             .sort({ createdAt: 1, _id: 1 }) // _id breaks ties when two messages share a timestamp (AI prompt + reply)
 
-        await Message.updateMany({
+        const result = await Message.updateMany({
             senderId: otherUserId,
             receiverId: userId,
             seen: false
         }, {
             $set: { seen: true }
         })
+        // Read receipt: tell the sender (all their tabs) that we've now seen their messages
+        if (result.modifiedCount > 0) {
+            io.to(String(otherUserId)).emit("messagesSeen", { by: String(userId) });
+        }
         res.status(200).json({ success: true, messages });
     } catch (error) {
         console.log("Get messages error:", error);
@@ -76,6 +80,10 @@ export const makeMsgSeen = async (req, res) => {
         );
         if (!updated) {
             return res.status(404).json({ success: false, message: "Message not found" });
+        }
+        // Read receipt for a message that arrived while the chat was open
+        if (!updated.seen) {
+            io.to(String(updated.senderId)).emit("messagesSeen", { by: String(req.user._id) });
         }
         res.status(200).json({ success: true, message: "Message marked as seen" });
     } catch (error) {

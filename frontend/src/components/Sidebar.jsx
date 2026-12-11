@@ -6,7 +6,7 @@ import { ChatContext } from '../../context/ChatContext';
 import { AiContext } from '../../context/AiContext';
 
 const Sidebar = () => {
-    const { selectedUser, users, getUsers, setSelectedUser, unseenMessages, setUnseenMessages } = useContext(ChatContext);
+    const { selectedUser, users, getUsers, setSelectedUser, unseenMessages, setUnseenMessages, typingUsers } = useContext(ChatContext);
     const { authUser } = useContext(AuthContext);
     const [hide, setHide] = useState(false);
     const { logout, onlineUsers } = useContext(AuthContext);
@@ -138,9 +138,13 @@ const Sidebar = () => {
                                     </span>
                                 )}
                             </div>
-                            <p className={`text-xs ${onlineUsers.includes(user._id) ? 'text-green-400' : 'text-gray-400'}`}>
-                                {onlineUsers.includes(user._id) ? 'Online' : 'Offline'}
-                            </p>
+                            {typingUsers[user._id] ? (
+                                <p className='text-xs text-green-400 italic'>typing…</p>
+                            ) : (
+                                <p className={`text-xs ${onlineUsers.includes(user._id) ? 'text-green-400' : 'text-gray-400'}`}>
+                                    {onlineUsers.includes(user._id) ? 'Online' : 'Offline'}
+                                </p>
+                            )}
                         </div>
                     </div>
                 ))}

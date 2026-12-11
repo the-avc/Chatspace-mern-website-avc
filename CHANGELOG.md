@@ -4,6 +4,19 @@ All notable changes to ChatSpace are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/):
 `MAJOR` for breaking changes, `MINOR` for new features, `PATCH` for fixes.
 
+## [4.4.0] - 2026-12-11
+
+### Added
+- Typing indicator: "typing…" shows in the chat header and in the sidebar while the other
+  person types. Events are relayed only to the recipient, with the sender id taken from the
+  authenticated socket; it clears itself after 3s idle (sender) / 5s safety timeout (receiver).
+- Live read receipts: your messages show ✓ when sent and turn ✓✓ the moment the other person
+  opens the chat or reads a new message (`messagesSeen` socket event, no extra database fields).
+
+### Changed
+- Personal interview-prep notes (`multerchat.md`, `socketchat.md`, `tokenchat.md`) are no longer
+  tracked in the repository.
+
 ## [4.3.0] - 2026-12-11
 
 ### Added
@@ -69,6 +82,7 @@ Original release: real-time 1:1 chat (React, Express, Socket.IO, MongoDB), JWT a
 Cloudinary image messages, Groq-powered AI assistant with admin on/off switch,
 animated backgrounds.
 
+[4.4.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.1.1...v4.2.0
 [4.1.1]: https://github.com/the-avc/Chatspace-mern-website-avc/compare/v4.1.0...v4.1.1

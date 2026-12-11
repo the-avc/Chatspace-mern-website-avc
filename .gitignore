@@ -118,3 +118,8 @@ dist
 .pnp.*
 
 # End of https://mrkandreev.name/snippets/gitignore-generator/#Node
+# Personal interview-prep notes (kept locally, not published)
+multerchat.md
+socketchat.md
+tokenchat.md
+BACKEND_HLD_AND_REQUEST_TRACE.md
