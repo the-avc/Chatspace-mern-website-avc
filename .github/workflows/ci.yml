@@ -26,6 +26,9 @@ jobs:
           key: mongodb-binaries-${{ runner.os }}
       - run: npm ci
       - run: npm test
+      - name: Benchmark (results in the run summary)
+        shell: bash
+        run: npm run bench --silent | tee -a "$GITHUB_STEP_SUMMARY"
 
   frontend:
     name: Frontend lint and build

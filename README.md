@@ -69,14 +69,16 @@ Every socket joins a room named after its user id, so an event sent to a user re
 ### Performance
 | Metric | Result |
 |---|---|
-| Load test: 100 concurrent users, ~100 msgs/s (4 runs, ~10,900 messages) | **100% delivered, p95 < 50 ms** |
+| Load test: 100 concurrent users, ~100 msgs/s | **100% delivered, p95 < 50 ms** |
 | Same message flow against MongoDB Atlas (30 users, 15 msgs/s) | **100% delivered, p50 ~300 ms** |
-| Opening a 1,000-message chat (pagination) | **283 KB → 8.5 KB** downloaded |
-| CSS bundle (icon subsetting) | **1,158 KB → 37.8 KB** |
+| Opening a 1,000-message chat (pagination) | **290 kB → 8.7 kB** downloaded (97% less) |
+| CSS bundle (icon subsetting) | **1,186 kB → 38.7 kB** (97% less) |
 | Production build | **16 MB → 1.6 MB** |
 | AI reply, time until first words appear (8 prompts) | **~0.6 s** (p50) |
 
-*How these were measured:* load tests ran the server as its own process on one Windows machine with an in-memory MongoDB, using Socket.IO clients that each send one message per second and measure send → receive time. The Atlas row uses the same script against the cloud database. Sizes are from production builds and API responses.
+*Run it yourself:* `npm install`, then `npm run bench` in `backend/` (about a minute, the first run also downloads a MongoDB binary) repeats the load test and the 1,000-message chat test, see [`bench.js`](backend/benchmarks/bench.js). CI also runs it on every push and shows the result in the run summary.
+
+*How these were measured:* the load test runs the server as its own process with an in-memory MongoDB, and 100 Socket.IO clients that each send one message per second and measure send → receive time, all on one 8 GB Windows laptop. The Atlas row was measured the same way against the cloud database. CSS size is what `npm run build` prints and build size is the `dist` folder, for `v4.5.0` (before) and `v4.6.0` (after).
 
 - **Icon subsetting** - `npm run icons` keeps only the icons the app uses (fonts went from ~1 MB to under 3 KB)
 - **Lazy Loading** - Pages, the animated background and the markdown renderer load on demand; the background no longer blocks the first render
@@ -93,6 +95,7 @@ chat-app/
 ├── backend/                    # Node.js/Express server
 │   ├── server.js              # Express app + Socket.IO
 │   ├── vitest.config.js
+│   ├── benchmarks/bench.js    # Load test + pagination benchmark
 │   ├── controllers/
 │   │   ├── ai-controllers.js  # Streaming AI chat + memory
 │   │   ├── message-controllers.js
